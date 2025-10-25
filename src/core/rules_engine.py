@@ -38,11 +38,7 @@ class RulesEngine:
         if self._is_spam(email):
             return "spam"
 
-        # Check for urgency
-        if self._is_urgent(email):
-            return "urgent"
-
-        # Check for time-sensitivity
+        # Check for time-sensitivity (higher priority than general urgency)
         if self._is_time_sensitive(email):
             return "time_sensitive"
 
@@ -54,21 +50,33 @@ class RulesEngine:
         if self._is_fyi(email):
             return "fyi"
 
+        # Check for urgency (keywords-based or high-priority sender)
+        if self._is_urgent(email):
+            return "urgent"
+
         # Default to "later"
         return "later"
 
     def _is_urgent(self, email: Dict) -> bool:
         """Determine if email is urgent."""
-        # High priority sender
-        sender = email.get("from", "")
-        if any(domain in sender for domain in self.high_priority_domains):
-            return True
-
-        # Urgent keywords in subject
         subject = email.get("subject", "").lower()
+
+        # Urgent keywords in subject (highest priority)
         urgent_keywords = ["urgent", "asap", "emergency", "critical", "immediately"]
         if any(keyword in subject for keyword in urgent_keywords):
             return True
+
+        # High priority sender only if no other specific category matched
+        # This is now last in priority chain
+        sender = email.get("from", "")
+        sender_domain = sender.split("@")[-1] if "@" in sender else ""
+
+        # Only mark as urgent from high-priority domain if subject suggests importance
+        if any(domain in sender for domain in self.high_priority_domains):
+            # Check if subject has priority indicators
+            priority_indicators = ["important", "action required", "response needed"]
+            if any(indicator in subject for indicator in priority_indicators):
+                return True
 
         return False
 

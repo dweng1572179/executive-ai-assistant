@@ -27,11 +27,11 @@ class TestRulesEngine:
         self.engine = RulesEngine(self.config)
 
     def test_categorize_urgent_email_high_priority_sender(self):
-        """Test urgent categorization for high-priority sender."""
+        """Test urgent categorization for high-priority sender with urgent subject."""
         email = {
             "from": "ceo@company.com",
-            "subject": "Quick question",
-            "body": "Can you review this?"
+            "subject": "Important: Action required",
+            "body": "Need your input on this decision."
         }
         category = self.engine.categorize_email(email)
         assert category == "urgent"
