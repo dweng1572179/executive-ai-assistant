@@ -107,3 +107,5 @@ secrets/
 *.pem
 credentials.json
 token.json
+google_tokens.txt
+oauth_token.json
