@@ -13,6 +13,12 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeWebSocket();
     setupEventListeners();
     loadInitialData();
+
+    // Auto-refresh every 10 seconds for near-real-time updates
+    setInterval(() => {
+        loadEmails();
+        loadCalendarEvents();
+    }, 10000);
 });
 
 // ============================================================================
@@ -48,6 +54,7 @@ function initializeWebSocket() {
     socket.on('email_labeled', (data) => {
         console.log('Email labeled:', data);
         showNotification(`Email labeled: ${data.label}`, 'success');
+        refreshEmails();  // Auto-reload to show updated state
     });
 
     socket.on('email_archived', (data) => {
@@ -377,6 +384,10 @@ function closeEmailModal() {
 
 async function archiveEmail(emailId) {
     try {
+        // Optimistic update: close modal immediately for snappy UX
+        closeEmailModal();
+        showNotification('Archiving...', 'info');
+
         const response = await fetch(`${API_BASE}/api/email/${emailId}/archive`, {
             method: 'POST'
         });
@@ -385,13 +396,18 @@ async function archiveEmail(emailId) {
 
         if (data.success) {
             showNotification('Email archived', 'success');
+            // Server already invalidated cache, so next loadEmails() will get fresh data
         } else {
             showNotification(data.error || 'Failed to archive', 'error');
+            // Reload to restore state
+            refreshEmails();
         }
 
     } catch (error) {
         console.error('Failed to archive email:', error);
         showNotification('Failed to archive email', 'error');
+        // Reload to restore state
+        refreshEmails();
     }
 }
 

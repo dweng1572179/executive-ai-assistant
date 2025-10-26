@@ -51,9 +51,15 @@ calendar = None
 rules_engine = None
 drafter = None
 
-# Simple cache to reduce API calls (cache for 30 seconds)
+# Simple cache to reduce API calls (cache for 5 seconds for near-real-time updates)
 email_cache = {'data': None, 'timestamp': 0}
-CACHE_DURATION = 30  # seconds
+CACHE_DURATION = 5  # seconds
+
+
+def invalidate_email_cache():
+    """Invalidate email cache to force refresh on next request."""
+    global email_cache
+    email_cache = {'data': None, 'timestamp': 0}
 
 
 def initialize_adapters():
@@ -374,6 +380,8 @@ def send_email():
         success = gmail.send_email(to, subject, body, thread_id)
 
         if success:
+            # Invalidate cache for immediate UI update
+            invalidate_email_cache()
             # Emit WebSocket event
             socketio.emit('email_sent', {'to': to, 'subject': subject})
             return jsonify({'success': True})
@@ -400,6 +408,8 @@ def label_email(email_id):
         success = gmail.label_email(email_id, label)
 
         if success:
+            # Invalidate cache for immediate UI update
+            invalidate_email_cache()
             socketio.emit('email_labeled', {'email_id': email_id, 'label': label})
             return jsonify({'success': True})
         else:
@@ -419,6 +429,8 @@ def archive_email(email_id):
         success = gmail.archive_email(email_id)
 
         if success:
+            # Invalidate cache for immediate UI update
+            invalidate_email_cache()
             socketio.emit('email_archived', {'email_id': email_id})
             return jsonify({'success': True})
         else:
