@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Executive AI Assistant - Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>📧 Executive AI Assistant</h1>
+            <div class="header-actions">
+                <button id="refreshBtn" class="btn btn-primary">🔄 Refresh</button>
+                <div class="status-indicator" id="statusIndicator">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Connecting...</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Sidebar - Email Categories -->
+            <aside class="sidebar">
+                <h2>Categories</h2>
+                <div class="category-list" id="categoryList">
+                    <div class="category-item" data-category="urgent">
+                        <span class="category-icon">🚨</span>
+                        <span class="category-name">Urgent</span>
+                        <span class="category-count" id="count-urgent">0</span>
+                    </div>
+                    <div class="category-item" data-category="time_sensitive">
+                        <span class="category-icon">⏰</span>
+                        <span class="category-name">Time-Sensitive</span>
+                        <span class="category-count" id="count-time_sensitive">0</span>
+                    </div>
+                    <div class="category-item" data-category="approval">
+                        <span class="category-icon">✅</span>
+                        <span class="category-name">Approval Needed</span>
+                        <span class="category-count" id="count-approval">0</span>
+                    </div>
+                    <div class="category-item" data-category="fyi">
+                        <span class="category-icon">📋</span>
+                        <span class="category-name">FYI</span>
+                        <span class="category-count" id="count-fyi">0</span>
+                    </div>
+                    <div class="category-item" data-category="later">
+                        <span class="category-icon">📌</span>
+                        <span class="category-name">Later</span>
+                        <span class="category-count" id="count-later">0</span>
+                    </div>
+                    <div class="category-item" data-category="spam">
+                        <span class="category-icon">🗑️</span>
+                        <span class="category-name">Spam</span>
+                        <span class="category-count" id="count-spam">0</span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Email List -->
+            <section class="email-list">
+                <div class="section-header">
+                    <h2 id="currentCategory">All Emails</h2>
+                    <span id="emailCount" class="count-badge">0</span>
+                </div>
+                <div id="emailContainer" class="emails">
+                    <div class="loading">Loading emails...</div>
+                </div>
+            </section>
+
+            <!-- Right Panel - Calendar & Actions -->
+            <aside class="right-panel">
+                <!-- Calendar Widget -->
+                <div class="calendar-widget">
+                    <h3>📅 Upcoming Events</h3>
+                    <div id="calendarEvents" class="calendar-events">
+                        <div class="loading-small">Loading...</div>
+                    </div>
+                </div>
+
+                <!-- Quick Stats -->
+                <div class="stats-widget">
+                    <h3>📊 Quick Stats</h3>
+                    <div class="stat-item">
+                        <span class="stat-label">Total Unread</span>
+                        <span class="stat-value" id="totalUnread">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Today's Events</span>
+                        <span class="stat-value" id="todayEvents">0</span>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Email Detail Modal -->
+    <div id="emailModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <div id="emailDetail">
+                <div class="email-header">
+                    <h2 id="modalSubject"></h2>
+                    <div class="email-meta">
+                        <span id="modalFrom"></span>
+                        <span id="modalDate"></span>
+                    </div>
+                </div>
+                <div class="email-body" id="modalBody"></div>
+                <div class="email-actions">
+                    <button class="btn btn-primary" id="draftReplyBtn">✍️ Draft Reply</button>
+                    <button class="btn btn-secondary" id="archiveBtn">📁 Archive</button>
+                    <button class="btn btn-secondary" id="labelBtn">🏷️ Label</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Draft Modal -->
+    <div id="draftModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <div id="draftDetail">
+                <h2>✍️ AI Draft Reply</h2>
+                <div class="draft-info">
+                    <span class="draft-intent" id="draftIntent"></span>
+                    <span class="draft-confidence" id="draftConfidence"></span>
+                </div>
+                <div class="draft-preview">
+                    <div class="form-group">
+                        <label>Subject:</label>
+                        <input type="text" id="draftSubject" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label>Body:</label>
+                        <textarea id="draftBody" class="form-control" rows="10"></textarea>
+                    </div>
+                </div>
+                <div class="draft-actions">
+                    <button class="btn btn-primary" id="sendDraftBtn">📤 Send</button>
+                    <button class="btn btn-secondary" id="saveDraftBtn">💾 Save as Draft</button>
+                    <button class="btn btn-secondary" id="regenerateBtn">🔄 Regenerate</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
