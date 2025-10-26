@@ -30,27 +30,27 @@ module.exports = {
     /**
      * Configure Electron window to behave as true overlay
      *
-     * @param {number} windowId - Native window ID from Electron
+     * @param {Buffer} windowHandle - Native window handle from Electron (getNativeWindowHandle())
      * @returns {boolean} Success
      */
-    configureOverlayWindow(windowId) {
+    configureOverlayWindow(windowHandle) {
         if (!native) {
             console.warn('Native overlay not available on this platform');
             return false;
         }
-        return native.configureOverlayWindow(windowId);
+        return native.configureOverlayWindow(windowHandle);
     },
 
     /**
      * Toggle ghost mode (click-through)
      *
-     * @param {number} windowId - Native window ID
+     * @param {Buffer} windowHandle - Native window handle from Electron
      * @param {boolean} enabled - true for ghost mode, false for peek mode
      * @returns {boolean} Success
      */
-    setGhostMode(windowId, enabled) {
+    setGhostMode(windowHandle, enabled) {
         if (!native) return false;
-        return native.setGhostMode(windowId, enabled);
+        return native.setGhostMode(windowHandle, enabled);
     },
 
     /**

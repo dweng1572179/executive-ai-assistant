@@ -101,10 +101,10 @@ function createWindow() {
   // Apply native macOS overlay behavior
   if (nativeOverlay && nativeOverlay.isAvailable()) {
     mainWindow.once('ready-to-show', () => {
-      const windowId = mainWindow.getNativeWindowHandle().readInt32LE(0);
+      const windowHandle = mainWindow.getNativeWindowHandle();
 
       // Configure window to appear on all Spaces
-      if (nativeOverlay.configureOverlayWindow(windowId)) {
+      if (nativeOverlay.configureOverlayWindow(windowHandle)) {
         console.log('✓ Overlay configured for all Spaces');
       }
 
@@ -116,7 +116,7 @@ function createWindow() {
 
       // Apply ghost mode if enabled
       if (store.get('ghostMode')) {
-        nativeOverlay.setGhostMode(windowId, true);
+        nativeOverlay.setGhostMode(windowHandle, true);
         console.log('✓ Ghost mode enabled');
       }
     });
@@ -228,8 +228,8 @@ function createTray() {
           click: (item) => {
             store.set('ghostMode', item.checked);
             if (mainWindow && nativeOverlay) {
-              const windowId = mainWindow.getNativeWindowHandle().readInt32LE(0);
-              nativeOverlay.setGhostMode(windowId, item.checked);
+              const windowHandle = mainWindow.getNativeWindowHandle();
+              nativeOverlay.setGhostMode(windowHandle, item.checked);
             }
           }
         },

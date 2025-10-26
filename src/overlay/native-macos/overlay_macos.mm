@@ -11,15 +11,12 @@
  * - Survive fullscreen apps
  */
 
-// Get NSWindow from Electron BrowserWindow ID
-NSWindow* getWindowFromId(int64_t windowId) {
-    NSArray* windows = [NSApp windows];
-    for (NSWindow* window in windows) {
-        if ([window windowNumber] == windowId) {
-            return window;
-        }
-    }
-    return nil;
+// Get NSWindow from NSView pointer (Electron's getNativeWindowHandle returns NSView*)
+NSWindow* getWindowFromViewPointer(void* viewPtr) {
+    if (!viewPtr) return nil;
+
+    NSView* view = (__bridge NSView*)viewPtr;
+    return [view window];
 }
 
 /**
@@ -28,13 +25,14 @@ NSWindow* getWindowFromId(int64_t windowId) {
 Napi::Value ConfigureOverlayWindow(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
 
-    if (info.Length() < 1 || !info[0].IsNumber()) {
-        Napi::TypeError::New(env, "Window ID (number) expected").ThrowAsJavaScriptException();
+    if (info.Length() < 1 || !info[0].IsBuffer()) {
+        Napi::TypeError::New(env, "Window handle (Buffer) expected").ThrowAsJavaScriptException();
         return env.Null();
     }
 
-    int64_t windowId = info[0].As<Napi::Number>().Int64Value();
-    NSWindow* window = getWindowFromId(windowId);
+    Napi::Buffer<char> buffer = info[0].As<Napi::Buffer<char>>();
+    void** viewPtr = reinterpret_cast<void**>(buffer.Data());
+    NSWindow* window = getWindowFromViewPointer(*viewPtr);
 
     if (!window) {
         Napi::Error::New(env, "Window not found").ThrowAsJavaScriptException();
@@ -66,15 +64,16 @@ Napi::Value ConfigureOverlayWindow(const Napi::CallbackInfo& info) {
 Napi::Value SetGhostMode(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
 
-    if (info.Length() < 2 || !info[0].IsNumber() || !info[1].IsBoolean()) {
-        Napi::TypeError::New(env, "Window ID (number) and enabled (boolean) expected").ThrowAsJavaScriptException();
+    if (info.Length() < 2 || !info[0].IsBuffer() || !info[1].IsBoolean()) {
+        Napi::TypeError::New(env, "Window handle (Buffer) and enabled (boolean) expected").ThrowAsJavaScriptException();
         return env.Null();
     }
 
-    int64_t windowId = info[0].As<Napi::Number>().Int64Value();
+    Napi::Buffer<char> buffer = info[0].As<Napi::Buffer<char>>();
+    void** viewPtr = reinterpret_cast<void**>(buffer.Data());
     bool enabled = info[1].As<Napi::Boolean>().Value();
 
-    NSWindow* window = getWindowFromId(windowId);
+    NSWindow* window = getWindowFromViewPointer(*viewPtr);
 
     if (!window) {
         Napi::Error::New(env, "Window not found").ThrowAsJavaScriptException();
