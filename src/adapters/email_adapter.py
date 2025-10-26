@@ -140,80 +140,99 @@ class GmailAdapter(EmailAdapter):
             return False
 
     def get_unread_emails(self, limit: int = 50) -> List[Dict]:
-        """Fetch unread emails from Gmail."""
+        """Fetch unread emails from Gmail with bulletproof retry logic."""
         if not self.connected or not self.service:
             print("❌ GmailAdapter: Not connected. Call connect() first.")
             return []
 
-        try:
-            # Query for unread messages
-            results = self.service.users().messages().list(
-                userId='me',
-                maxResults=limit,
-                q='is:unread'  # Only unread messages
-            ).execute()
+        # Exponential backoff retry for entire operation
+        max_retries = 3
+        base_delay = 1.0
 
-            messages = results.get('messages', [])
+        for attempt in range(max_retries):
+            try:
+                return self._fetch_emails_attempt(limit)
+            except Exception as e:
+                error_str = str(e)
+                is_retryable = any(x in error_str for x in ['SSL', 'socket', 'Connection', 'timeout', 'IncompleteRead'])
 
-            if not messages:
-                print("📧 GmailAdapter: No unread messages found")
-                return []
-
-            # Fetch full details for each message
-            emails = []
-            for msg in messages:
-                # Retry logic for transient SSL errors
-                max_retries = 2
-                for attempt in range(max_retries):
-                    try:
-                        msg_data = self.service.users().messages().get(
-                            userId='me',
-                            id=msg['id'],
-                            format='full'
-                        ).execute()
-                        break  # Success, exit retry loop
-                    except Exception as e:
-                        if attempt < max_retries - 1 and 'SSL' in str(e):
-                            import time
-                            time.sleep(0.5)  # Brief pause before retry
-                            continue
-                        raise  # Give up after retries
-
-                try:
-
-                    # Parse email headers
-                    headers = {
-                        h['name']: h['value']
-                        for h in msg_data['payload'].get('headers', [])
-                    }
-
-                    # Extract body
-                    body = self._extract_body(msg_data['payload'])
-
-                    # Build email dict
-                    email = {
-                        'id': msg['id'],
-                        'from': headers.get('From', 'Unknown'),
-                        'to': headers.get('To', ''),
-                        'subject': headers.get('Subject', '(no subject)'),
-                        'body': body,
-                        'timestamp': headers.get('Date', ''),
-                        'labels': msg_data.get('labelIds', []),
-                        'snippet': msg_data.get('snippet', '')
-                    }
-
-                    emails.append(email)
-
-                except Exception as e:
-                    print(f"⚠️  GmailAdapter: Error fetching message {msg['id']}: {e}")
+                if attempt < max_retries - 1 and is_retryable:
+                    import time
+                    delay = base_delay * (2 ** attempt)  # Exponential backoff: 1s, 2s, 4s
+                    print(f"⚠️  GmailAdapter: Retrying in {delay}s due to: {type(e).__name__}")
+                    time.sleep(delay)
                     continue
+                else:
+                    print(f"❌ GmailAdapter: Error fetching emails - {e}")
+                    return []  # Return empty list instead of crashing
 
-            print(f"📧 GmailAdapter: Fetched {len(emails)} unread emails")
-            return emails
+        return []  # All retries exhausted
 
-        except Exception as e:
-            print(f"❌ GmailAdapter: Error fetching emails - {e}")
+    def _fetch_emails_attempt(self, limit: int) -> List[Dict]:
+        """Single attempt to fetch emails (called by retry wrapper)."""
+        # Query for unread messages
+        results = self.service.users().messages().list(
+            userId='me',
+            maxResults=limit,
+            q='is:unread'  # Only unread messages
+        ).execute()
+
+        messages = results.get('messages', [])
+
+        if not messages:
+            print("📧 GmailAdapter: No unread messages found")
             return []
+
+        # Fetch full details for each message
+        emails = []
+        for msg in messages:
+            # Retry logic for transient SSL errors
+            max_retries = 2
+            for attempt in range(max_retries):
+                try:
+                    msg_data = self.service.users().messages().get(
+                        userId='me',
+                        id=msg['id'],
+                        format='full'
+                    ).execute()
+                    break  # Success, exit retry loop
+                except Exception as e:
+                    if attempt < max_retries - 1 and 'SSL' in str(e):
+                        import time
+                        time.sleep(0.5)  # Brief pause before retry
+                        continue
+                    raise  # Give up after retries
+
+            try:
+                # Parse email headers
+                headers = {
+                    h['name']: h['value']
+                    for h in msg_data['payload'].get('headers', [])
+                }
+
+                # Extract body
+                body = self._extract_body(msg_data['payload'])
+
+                # Build email dict
+                email = {
+                    'id': msg['id'],
+                    'from': headers.get('From', 'Unknown'),
+                    'to': headers.get('To', ''),
+                    'subject': headers.get('Subject', '(no subject)'),
+                    'body': body,
+                    'timestamp': headers.get('Date', ''),
+                    'labels': msg_data.get('labelIds', []),
+                    'snippet': msg_data.get('snippet', '')
+                }
+
+                emails.append(email)
+
+            except Exception as e:
+                print(f"⚠️  GmailAdapter: Error fetching message {msg['id']}: {e}")
+                continue
+
+        print(f"📧 GmailAdapter: Fetched {len(emails)} unread emails")
+        return emails
 
     def _extract_body(self, payload: Dict) -> str:
         """Extract email body from message payload."""
