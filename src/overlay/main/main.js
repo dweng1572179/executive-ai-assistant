@@ -16,7 +16,7 @@ const store = new Store({
     autoStart: false,
     minimizeToTray: true,
     showNotifications: true,
-    apiUrl: 'http://localhost:5000'
+    apiUrl: 'http://localhost:5001'
   }
 });
 

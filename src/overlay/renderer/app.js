@@ -1,6 +1,6 @@
 // Executive AI Assistant Overlay - Renderer Process
 
-let apiUrl = 'http://localhost:5000';
+let apiUrl = 'http://localhost:5001';
 let refreshInterval = null;
 
 // ============================================================================
