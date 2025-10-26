@@ -5,6 +5,13 @@ let socket;
 let currentEmail = null;
 let currentDraft = null;
 
+// Frontend cache for instant category switching
+let emailsCache = {
+    all: [],
+    categorized: {},
+    lastUpdate: 0
+};
+
 // ============================================================================
 // Initialize
 // ============================================================================
@@ -160,8 +167,8 @@ async function checkHealth() {
 
 async function loadEmails() {
     try {
-        // Fetch only 20 most recent emails for faster loading
-        const response = await fetch(`${API_BASE}/api/emails?limit=20`);
+        // Fetch ALL unread emails at once (limit=100)
+        const response = await fetch(`${API_BASE}/api/emails?limit=100`);
         const data = await response.json();
 
         if (data.error) {
@@ -169,9 +176,17 @@ async function loadEmails() {
             return;
         }
 
-        displayEmails(data.emails, 'all');
+        // Cache emails in frontend for INSTANT category switching (zero API calls)
+        emailsCache.categorized = data.emails;
+        emailsCache.lastUpdate = Date.now();
+
+        // Update counts and total
         updateCategoryCounts(data.emails);
         document.getElementById('totalUnread').textContent = data.total;
+
+        // Display current category instantly from cache
+        const currentCategory = document.querySelector('.category-item.active')?.dataset.category || 'all';
+        displayCategoryEmails(currentCategory);
 
     } catch (error) {
         console.error('Failed to load emails:', error);
@@ -217,6 +232,26 @@ async function refreshEmails() {
 // ============================================================================
 // Display Functions
 // ============================================================================
+
+/**
+ * Display emails for a category - INSTANT, reads from cache only (zero API calls)
+ */
+function displayCategoryEmails(category) {
+    // Add smooth fade transition
+    const container = document.getElementById('emailContainer');
+    container.style.opacity = '0.5';
+
+    // Read from frontend cache - NO API CALL (instant!)
+    setTimeout(() => {
+        displayEmails(emailsCache.categorized, category);
+        container.style.opacity = '1';
+    }, 50); // Tiny delay for smooth visual transition
+
+    // Update active category UI
+    document.querySelectorAll('.category-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.category === category);
+    });
+}
 
 function displayEmails(emails, category) {
     const container = document.getElementById('emailContainer');
@@ -342,11 +377,12 @@ function selectCategory(category) {
 
     document.getElementById('currentCategory').textContent = categoryNames[category];
 
-    // Load emails for category
-    loadEmailsByCategory(category);
+    // Display emails instantly from cache (NO API CALL!)
+    displayCategoryEmails(category);
 }
 
-async function loadEmailsByCategory(category) {
+// OLD SLOW VERSION - kept for reference but not used
+async function loadEmailsByCategory_DEPRECATED(category) {
     try {
         const response = await fetch(`${API_BASE}/api/emails?category=${category}`);
         const data = await response.json();

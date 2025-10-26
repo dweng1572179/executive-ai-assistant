@@ -29,6 +29,15 @@ body {
     line-height: 1.6;
 }
 
+/* Smooth transitions for instant-feel UI */
+#emailContainer {
+    transition: opacity 0.15s ease-in-out;
+}
+
+.category-item {
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
 .container {
     min-height: 100vh;
     display: flex;
