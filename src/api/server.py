@@ -449,6 +449,22 @@ def handle_refresh_emails():
 
 
 # ============================================================================
+# Static File Serving (must be LAST to not interfere with API routes)
+# ============================================================================
+
+@app.route('/<path:filename>')
+def serve_static_files(filename):
+    """Serve static files (CSS, JS, images)."""
+    # Only serve if not an API route
+    if not filename.startswith('api/'):
+        try:
+            return send_from_directory(app.static_folder, filename)
+        except:
+            pass
+    return jsonify({'error': 'Not found'}), 404
+
+
+# ============================================================================
 # Main
 # ============================================================================
 
