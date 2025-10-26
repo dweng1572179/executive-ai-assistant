@@ -153,7 +153,8 @@ async function checkHealth() {
 
 async function loadEmails() {
     try {
-        const response = await fetch(`${API_BASE}/api/emails`);
+        // Fetch only 20 most recent emails for faster loading
+        const response = await fetch(`${API_BASE}/api/emails?limit=20`);
         const data = await response.json();
 
         if (data.error) {
