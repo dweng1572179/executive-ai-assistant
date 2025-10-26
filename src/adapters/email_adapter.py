@@ -162,12 +162,24 @@ class GmailAdapter(EmailAdapter):
             # Fetch full details for each message
             emails = []
             for msg in messages:
+                # Retry logic for transient SSL errors
+                max_retries = 2
+                for attempt in range(max_retries):
+                    try:
+                        msg_data = self.service.users().messages().get(
+                            userId='me',
+                            id=msg['id'],
+                            format='full'
+                        ).execute()
+                        break  # Success, exit retry loop
+                    except Exception as e:
+                        if attempt < max_retries - 1 and 'SSL' in str(e):
+                            import time
+                            time.sleep(0.5)  # Brief pause before retry
+                            continue
+                        raise  # Give up after retries
+
                 try:
-                    msg_data = self.service.users().messages().get(
-                        userId='me',
-                        id=msg['id'],
-                        format='full'
-                    ).execute()
 
                     # Parse email headers
                     headers = {
