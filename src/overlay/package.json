@@ -25,7 +25,8 @@
   },
   "dependencies": {
     "electron-store": "^8.1.0",
-    "auto-launch": "^5.0.6"
+    "auto-launch": "^5.0.6",
+    "native-overlay-macos": "file:./native-macos"
   },
   "build": {
     "appId": "com.executive-ai-assistant.app",
@@ -56,7 +57,8 @@
     "files": [
       "main/**/*",
       "renderer/**/*",
-      "assets/**/*"
+      "assets/**/*",
+      "native-macos/**/*"
     ]
   }
 }

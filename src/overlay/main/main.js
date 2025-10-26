@@ -9,6 +9,17 @@ const path = require('path');
 const Store = require('electron-store');
 const AutoLaunch = require('auto-launch');
 
+// Load native macOS overlay module (if available)
+let nativeOverlay = null;
+try {
+  if (process.platform === 'darwin') {
+    nativeOverlay = require('../native-macos');
+    console.log('✓ Native macOS overlay module loaded');
+  }
+} catch (err) {
+  console.log('⚠️  Native overlay not available:', err.message);
+}
+
 // Initialize persistent store for settings
 const store = new Store({
   defaults: {
@@ -16,7 +27,9 @@ const store = new Store({
     autoStart: false,
     minimizeToTray: true,
     showNotifications: true,
-    apiUrl: 'http://localhost:5001'
+    apiUrl: 'http://localhost:5001',
+    ghostMode: false,  // Click-through mode
+    hideFromDock: true  // Hide from Dock/App Switcher on macOS
   }
 });
 
@@ -84,6 +97,30 @@ function createWindow() {
 
   // Load the overlay UI
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+  // Apply native macOS overlay behavior
+  if (nativeOverlay && nativeOverlay.isAvailable()) {
+    mainWindow.once('ready-to-show', () => {
+      const windowId = mainWindow.getNativeWindowHandle().readInt32LE(0);
+
+      // Configure window to appear on all Spaces
+      if (nativeOverlay.configureOverlayWindow(windowId)) {
+        console.log('✓ Overlay configured for all Spaces');
+      }
+
+      // Hide from Dock if enabled
+      if (store.get('hideFromDock')) {
+        nativeOverlay.setAccessoryMode(true);
+        console.log('✓ Hidden from Dock and App Switcher');
+      }
+
+      // Apply ghost mode if enabled
+      if (store.get('ghostMode')) {
+        nativeOverlay.setGhostMode(windowId, true);
+        console.log('✓ Ghost mode enabled');
+      }
+    });
+  }
 
   // Open DevTools in development
   if (process.env.NODE_ENV === 'development') {
@@ -182,6 +219,33 @@ function createTray() {
             }
           ]
         },
+        { type: 'separator' },
+        {
+          label: 'Ghost Mode (Click-Through)',
+          type: 'checkbox',
+          checked: store.get('ghostMode'),
+          enabled: nativeOverlay && nativeOverlay.isAvailable(),
+          click: (item) => {
+            store.set('ghostMode', item.checked);
+            if (mainWindow && nativeOverlay) {
+              const windowId = mainWindow.getNativeWindowHandle().readInt32LE(0);
+              nativeOverlay.setGhostMode(windowId, item.checked);
+            }
+          }
+        },
+        {
+          label: 'Hide from Dock',
+          type: 'checkbox',
+          checked: store.get('hideFromDock'),
+          enabled: nativeOverlay && nativeOverlay.isAvailable(),
+          click: (item) => {
+            store.set('hideFromDock', item.checked);
+            if (nativeOverlay) {
+              nativeOverlay.setAccessoryMode(item.checked);
+            }
+          }
+        },
+        { type: 'separator' },
         {
           label: 'Start at Login',
           type: 'checkbox',
