@@ -11,6 +11,7 @@ Provides RESTful API endpoints for:
 
 import os
 import sys
+import time
 from pathlib import Path
 from datetime import datetime, timedelta
 from flask import Flask, jsonify, request, send_from_directory
@@ -49,6 +50,10 @@ gmail = None
 calendar = None
 rules_engine = None
 drafter = None
+
+# Simple cache to reduce API calls (cache for 30 seconds)
+email_cache = {'data': None, 'timestamp': 0}
+CACHE_DURATION = 30  # seconds
 
 
 def initialize_adapters():
@@ -122,7 +127,7 @@ def health_check():
 
 @app.route('/api/emails')
 def get_emails():
-    """Get categorized emails."""
+    """Get categorized emails (with 30-second cache)."""
     if not gmail or not gmail.connected:
         return jsonify({'error': 'Gmail not connected'}), 500
 
@@ -130,16 +135,28 @@ def get_emails():
     category = request.args.get('category', None)
 
     try:
-        # Fetch emails
-        emails = gmail.get_unread_emails(limit=limit)
+        # Check cache freshness
+        current_time = time.time()
+        cache_age = current_time - email_cache['timestamp']
 
-        # Categorize
-        categorized = {}
-        for email in emails:
-            cat = rules_engine.categorize_email(email)
-            if cat not in categorized:
-                categorized[cat] = []
-            categorized[cat].append(email)
+        # Use cache if fresh (< 30 seconds old)
+        if email_cache['data'] and cache_age < CACHE_DURATION:
+            categorized = email_cache['data']
+        else:
+            # Fetch fresh emails
+            emails = gmail.get_unread_emails(limit=limit)
+
+            # Categorize
+            categorized = {}
+            for email in emails:
+                cat = rules_engine.categorize_email(email)
+                if cat not in categorized:
+                    categorized[cat] = []
+                categorized[cat].append(email)
+
+            # Update cache
+            email_cache['data'] = categorized
+            email_cache['timestamp'] = current_time
 
         # Filter by category if requested
         if category:
@@ -151,8 +168,9 @@ def get_emails():
             })
 
         # Return all categorized
+        total_emails = sum(len(emails_list) for emails_list in categorized.values())
         return jsonify({
-            'total': len(emails),
+            'total': total_emails,
             'categories': {
                 cat: len(emails_list)
                 for cat, emails_list in categorized.items()
