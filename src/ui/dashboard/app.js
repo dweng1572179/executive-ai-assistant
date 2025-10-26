@@ -5,10 +5,15 @@ let socket;
 let currentEmail = null;
 let currentDraft = null;
 
-// Frontend cache for instant category switching
+// Frontend cache for instant updates (zero API calls on interaction)
 let emailsCache = {
     all: [],
     categorized: {},
+    lastUpdate: 0
+};
+
+let calendarCache = {
+    events: [],
     lastUpdate: 0
 };
 
@@ -21,11 +26,16 @@ document.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
     loadInitialData();
 
-    // Auto-refresh every 10 seconds for near-real-time updates
+    // Smart auto-refresh intervals
+    // Emails: every 10s (they change frequently)
     setInterval(() => {
         loadEmails();
-        loadCalendarEvents();
     }, 10000);
+
+    // Calendar: every 60s (they don't change as often, reduces API load)
+    setInterval(() => {
+        loadCalendarEvents();
+    }, 60000);
 });
 
 // ============================================================================
@@ -203,6 +213,10 @@ async function loadCalendarEvents() {
             console.error('Calendar error:', data.error);
             return;
         }
+
+        // Cache calendar events
+        calendarCache.events = data.events;
+        calendarCache.lastUpdate = Date.now();
 
         displayCalendarEvents(data.events);
 
