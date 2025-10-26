@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Executive AI Assistant</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Custom Title Bar -->
+    <div class="titlebar">
+        <div class="titlebar-drag">
+            <span class="app-icon">📧</span>
+            <span class="app-title">Executive AI Assistant</span>
+        </div>
+        <div class="titlebar-buttons">
+            <button class="titlebar-btn" id="settingsBtn" title="Settings">⚙️</button>
+            <button class="titlebar-btn" id="minimizeBtn" title="Minimize">−</button>
+            <button class="titlebar-btn close" id="closeBtn" title="Close">×</button>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="container">
+        <!-- Status Bar -->
+        <div class="status-bar">
+            <div class="status-indicator" id="statusIndicator">
+                <span class="status-dot"></span>
+                <span class="status-text">Connecting...</span>
+            </div>
+            <button class="btn-icon" id="refreshBtn" title="Refresh">🔄</button>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="stats-grid">
+            <div class="stat-card urgent">
+                <div class="stat-icon">🚨</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="urgentCount">0</div>
+                    <div class="stat-label">Urgent</div>
+                </div>
+            </div>
+            <div class="stat-card time-sensitive">
+                <div class="stat-icon">⏰</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="timeSensitiveCount">0</div>
+                    <div class="stat-label">Time-Sensitive</div>
+                </div>
+            </div>
+            <div class="stat-card approval">
+                <div class="stat-icon">✅</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="approvalCount">0</div>
+                    <div class="stat-label">Approval</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Emails -->
+        <div class="section">
+            <h3 class="section-title">Recent</h3>
+            <div class="email-list" id="emailList">
+                <div class="loading">Loading...</div>
+            </div>
+        </div>
+
+        <!-- Upcoming Events -->
+        <div class="section">
+            <h3 class="section-title">Upcoming</h3>
+            <div class="event-list" id="eventList">
+                <div class="loading">Loading...</div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="quick-actions">
+            <button class="btn-action" id="openDashboardBtn">
+                <span>🌐</span>
+                <span>Open Dashboard</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Settings</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="setting-group">
+                    <label>Window Position</label>
+                    <select id="positionSelect" class="form-control">
+                        <option value="top-left">Top Left</option>
+                        <option value="top-right">Top Right</option>
+                        <option value="bottom-left">Bottom Left</option>
+                        <option value="bottom-right">Bottom Right</option>
+                    </select>
+                </div>
+
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="autoStartCheck">
+                        Start at login
+                    </label>
+                </div>
+
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="notificationsCheck">
+                        Show notifications
+                    </label>
+                </div>
+
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="minimizeToTrayCheck">
+                        Minimize to tray
+                    </label>
+                </div>
+
+                <div class="setting-group">
+                    <label>API URL</label>
+                    <input type="text" id="apiUrlInput" class="form-control" placeholder="http://localhost:5000">
+                </div>
+
+                <button class="btn-primary" id="saveSettingsBtn">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

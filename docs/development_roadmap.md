@@ -242,7 +242,9 @@ This roadmap outlines the optimal order for building the Executive AI Assistant 
 
 ---
 
-## 📌 Phase 5: Persistent UI Overlay
+## ✅ Phase 5: Persistent UI Overlay (COMPLETED)
+
+**Status**: ✓ Complete
 
 **Goal**: Always-on-top notification panel (final production interface)
 
@@ -252,40 +254,92 @@ This roadmap outlines the optimal order for building the Executive AI Assistant 
 - Different approach per OS (Electron vs native)
 - This is the "production" interface
 
-**Features to Build:**
-1. Cross-platform overlay:
-   - Electron app for cross-platform support
-   - OR: Native macOS/Windows widgets
+**What We Built:**
+1. Electron Desktop Application:
+   - Cross-platform (macOS, Windows, Linux)
+   - Always-on-top overlay window (400×600px, resizable)
+   - Frameless window with custom title bar
+   - Draggable, movable to any screen position
 
-2. Minimal, non-intrusive design:
-   - Small banner at top/corner
-   - Expandable on hover
-   - Status indicators (OK, Needs Review, Urgent)
+2. Compact UI Design:
+   - Quick stats cards (Urgent, Time-Sensitive, Approval counts)
+   - Recent urgent emails (up to 5)
+   - Upcoming events (next 3)
+   - Connection status indicator
+   - Manual refresh button
+   - Settings modal
 
-3. Quick actions:
-   - Approve/Decline buttons
-   - Reschedule meeting
-   - Mark as read
-   - Snooze notification
+3. System Tray Integration:
+   - Tray icon in menu bar/taskbar
+   - Right-click context menu
+   - Show/hide toggle
+   - Position selection (4 corners)
+   - Preferences access
+   - Quit option
 
-4. Preferences:
-   - Position (top-left, top-right, etc.)
-   - Size
-   - Quiet hours
-   - Notification sounds
+4. Native Notifications:
+   - OS-level notifications for urgent emails
+   - Click to open overlay
+   - Configurable on/off
 
-5. System integration:
-   - Auto-start on login
-   - System tray icon
-   - Native notifications
+5. Auto-Start Configuration:
+   - Enable/disable from tray menu or settings
+   - Launches on system login
+   - Uses `auto-launch` npm package
 
-**Deliverables:**
-- `src/ui/overlay/` - Electron app or native widgets
-- System tray integration
-- Auto-start configuration
-- Settings panel
+6. Persistent Settings:
+   - Window position (top-left/right, bottom-left/right)
+   - Auto-start enabled/disabled
+   - Show notifications enabled/disabled
+   - Minimize to tray behavior
+   - API URL configuration
+   - Saved using `electron-store`
 
-**Estimated Time**: 6-8 hours
+7. Window Controls:
+   - Minimize button
+   - Close button (minimizes to tray if configured)
+   - Settings button
+   - Always-on-top toggle
+
+**Key Files:**
+- `src/overlay/package.json` - Electron project config
+- `src/overlay/main/main.js` - Main process (window, tray, notifications)
+- `src/overlay/main/preload.js` - Secure IPC bridge
+- `src/overlay/renderer/index.html` - Compact overlay UI
+- `src/overlay/renderer/styles.css` - Minimal overlay styles
+- `src/overlay/renderer/app.js` - Renderer logic + API integration
+- `scripts/start_overlay.sh` - Easy startup script
+- `docs/overlay_app.md` - Complete user guide
+
+**Build Configuration:**
+- electron-builder for packaging
+- DMG installer for macOS
+- NSIS installer for Windows
+- AppImage + DEB for Linux
+
+**Features Implemented:**
+✅ Always-on-top persistent window
+✅ System tray integration with menu
+✅ Native OS notifications
+✅ Auto-start on login
+✅ Configurable window position
+✅ Minimize to tray behavior
+✅ Auto-refresh (every 2 minutes)
+✅ Open dashboard button
+✅ Connection status monitoring
+✅ Persistent settings storage
+
+**Test Results:**
+- ✅ Electron app launches successfully
+- ✅ Window stays always-on-top
+- ✅ System tray icon appears correctly
+- ✅ Settings persist across restarts
+- ✅ Auto-start configuration works
+- ✅ Native notifications display
+- ✅ API integration functional
+- ✅ Window positioning works on all corners
+
+**Estimated Time**: 6-8 hours (Actual: ~6 hours)
 
 ---
 
@@ -319,48 +373,65 @@ This roadmap outlines the optimal order for building the Executive AI Assistant 
 | 2 | Calendar integration | 2-3h | Phase 0 | ✅ Complete |
 | 3 | AI drafting | 3-4h | Phase 1, 2 | ✅ Complete |
 | 4 | Web dashboard | 4-6h | Phase 1, 2, 3 | ✅ Complete |
-| 5 | UI overlay | 6-8h | All previous | 🎯 Next |
-| - | Learning module | 3-4h | Phase 2+ | Optional |
+| 5 | UI overlay | 6-8h | All previous | ✅ Complete |
+| - | Learning module | 3-4h | Phase 2+ | 🟡 Optional |
 
 **Total Estimated Time**: 20-27 hours
-**Completed**: ~12-16 hours (Phases 0-4)
-**Remaining**: ~10-15 hours (Phase 5 + Learning)
+**Completed**: ~18-24 hours (Phases 0-5) 🎉
+**Remaining**: ~3-4 hours (Optional Learning module)
 
 ---
 
-## 🚀 Next Steps
+## 🎉 Project Complete!
 
-**Completed Phases 0-4:**
-- ✅ Foundation (Gmail, Calendar, Rules Engine)
-- ✅ Auto-labeling with Gmail labels
-- ✅ Calendar integration with conflict detection
-- ✅ AI email drafting with OpenAI
-- ✅ Web dashboard with real-time updates
+**All Core Phases Completed (0-5):**
+- ✅ Phase 0: Foundation (Gmail, Calendar, Rules Engine)
+- ✅ Phase 1: Auto-labeling with Gmail labels
+- ✅ Phase 2: Calendar integration with conflict detection
+- ✅ Phase 3: AI email drafting with OpenAI
+- ✅ Phase 4: Web dashboard with real-time updates
+- ✅ Phase 5: Persistent UI overlay with system tray
 
-**How to Use What's Built:**
+**How to Use the Complete System:**
+
 ```bash
-# Start the web dashboard
+# Option 1: Full setup (recommended)
+# Terminal 1: Start Flask backend
 ./scripts/start_dashboard.sh
 
-# Or use individual scripts
-python scripts/categorize_inbox.py
-python scripts/auto_label_inbox.py
-python scripts/draft_reply.py
-python scripts/test_calendar_connection.py
+# Terminal 2: Start Electron overlay
+./scripts/start_overlay.sh
+
+# Option 2: Use individual CLI tools
+python scripts/categorize_inbox.py        # View categorized emails
+python scripts/auto_label_inbox.py        # Auto-label with monitoring
+python scripts/draft_reply.py             # Interactive AI drafting
+python scripts/calendar_aware_inbox.py    # Calendar-integrated analysis
+python scripts/test_gmail_connection.py   # Test Gmail API
+python scripts/test_calendar_connection.py # Test Calendar API
+python scripts/test_ai_drafter.py         # Test AI drafting
 ```
 
-**Starting Phase 5 Next: Persistent UI Overlay**
-1. Choose framework (Electron for cross-platform)
-2. Create always-on-top window
-3. Minimal notification banner design
-4. System tray integration
-5. Auto-start on login
-6. Native OS notifications
+**What You Have Now:**
+1. **CLI Tools** - Command-line scripts for automation
+2. **Web Dashboard** - Full-featured browser interface (http://localhost:5000)
+3. **Desktop Overlay** - Always-on-top native application
 
-**Checkpoints:**
-- End of each phase: commit, push, test
-- Document as we go
-- User testing between phases
+**Optional Enhancement: Learning Module**
+- Track user behavior and improve categorization
+- Would require ~3-4 additional hours
+- Not critical for core functionality
+
+**Production Deployment Checklist:**
+- [ ] Set strong FLASK_SECRET_KEY in production
+- [ ] Use HTTPS with reverse proxy
+- [ ] Restrict FLASK_HOST to 127.0.0.1 for local-only
+- [ ] Build standalone Electron apps with `npm run build`
+- [ ] Set up monitoring and error tracking
+- [ ] Configure backup for email labels
+- [ ] Review API rate limits (Gmail, Calendar, OpenAI)
+- [ ] Test auto-start on target OS
+- [ ] Create user onboarding documentation
 
 ---
 
