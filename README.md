@@ -1,126 +1,226 @@
 # Executive AI Assistant
 
-An AI-powered executive assistant that lives persistently on-screen, continuously screens your inbox and notifications, and surfaces only what matters—adapting to each executive's workstyle over time.
+A full-featured executive assistant with scheduling, email triage, meeting intelligence, and business data integration—all delivered through a persistent HUD overlay.
 
-## Vision
+## 🎯 Product Vision
 
-This assistant behaves like a real EA would:
-- **Persistent & Proactive**: Always-on overlay UI that summarizes salient/urgent items
-- **Learning & Adaptive**: Learns your preferences (importance, urgency, verbosity)
-- **Action-Oriented**: End-to-end email triage, calendar management, draft replies
-- **Time-Aware**: Real-time screening with escalation for time-sensitive issues
+This assistant extends beyond basic inbox management to provide **"Howie" parity** and differentiated features:
 
-## Key Capabilities
+- **Email-Native Scheduling**: Reschedule meetings in <60s with AI-powered time proposals
+- **Cross-Inbox Triage**: Gmail, Outlook, Yahoo with smart bundling and action extraction
+- **Meeting Overlay**: Live transcription, AI prompts, and post-call structured notes
+- **Business Data Hub**: Real-time KPIs from Shopify, Stripe, HubSpot, Salesforce, Notion, Slack
+- **Priority Intelligence**: 6-signal scoring engine with auto-scheduling to calendar
+- **Enterprise Safety**: Granular privacy controls, audit trails, SOC 2 posture
 
-### Email Management
-- Screen and rank incoming emails by importance
-- Auto-categorize into: Urgent, Time-Sensitive, Approval Needed, FYI, Later, Spam/Trash
-- Delete, archive, label, move, draft, and send emails (with confirmation policies)
-- Draft replies in executive's tone with recommended actions
+See **[CLAUDE.md](./CLAUDE.md)** for complete product specification and requirements.
 
-### Calendar Intelligence
-- Read availability and check conflicts
-- Create and modify calendar invites
-- Propose reschedule windows considering attendee timezones
-- Handle urgent meeting changes (e.g., "Meeting moved in 25 mins—approve?")
+---
 
-### Smart Notifications
-- Surface only urgent/blocking/approval-required items
-- Suppress duplicates and marketing noise
-- Respect quiet hours and confirmation policies
-- Learn from your clicks, overrides, and response times
+## 🏗️ Architecture
 
-## Quick Start
+```
+executive-ai-assistant/
+├── electron-hud/          # React + TypeScript + Electron HUD (PRIMARY)
+│   ├── src/
+│   │   ├── main/          # Electron main process (window management)
+│   │   ├── renderer/      # React UI components
+│   │   │   ├── components/  # 16 UI components
+│   │   │   ├── services/    # Business logic (scheduling, email, meeting, etc.)
+│   │   │   └── hooks/       # React state management
+│   │   └── preload.ts     # Secure IPC bridge
+│   ├── README.md          # Technical documentation
+│   └── START_HERE.md      # Quick launch guide
+│
+├── src/                   # Python backend services
+│   ├── adapters/          # Email & Calendar API adapters
+│   ├── core/              # AI drafter, rules engine
+│   ├── api/               # Flask API server
+│   └── main.py           # Backend entry point
+│
+├── config/                # Environment configuration
+├── tests/                 # Test suite
+├── archive/               # Legacy code (archived Python HUD)
+├── CLAUDE.md             # 📋 Product spec & requirements
+└── MIGRATION_GUIDE.md    # Python HUD → React HUD transition
 
-### Prerequisites
-- Node.js 18+ or Python 3.10+
-- Gmail/Google Workspace or Office 365 account
-- Google Calendar or Office 365 Calendar
+```
 
-### Installation
+**Current Stack:**
+- **Frontend**: React 18 + TypeScript + Electron 33 + Tailwind CSS
+- **Backend**: Python 3.10 + Flask + OpenAI/Anthropic
+- **Integrations**: Gmail, Google Calendar, (Outlook/O365 coming soon)
+
+---
+
+## 🚀 Quick Start
+
+### 1. Install Dependencies
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/executive-ai-assistant.git
-cd executive-ai-assistant
+# Install Electron HUD dependencies
+cd electron-hud
+npm install
+```
 
-# Install dependencies
-npm install  # or: pip install -r requirements.txt
+### 2. Configure Environment
 
-# Configure environment
+```bash
+# Copy example config
 cp config/env.example config/.env
-# Edit config/.env with your credentials
 
-# Run development server
-npm run dev  # or: python src/main.py
+# Edit config/.env with:
+# - Gmail API credentials
+# - Google Calendar API credentials
+# - OpenAI/Anthropic API keys
 ```
 
-### Configuration
+### 3. Launch the Application
 
-Edit `config/.env` to set:
-- Email provider credentials (Gmail/O365 API keys)
-- Calendar integration tokens
-- AI model preferences
-- Notification rules and trusted contacts
-
-See `docs/configuration.md` for detailed setup instructions.
-
-## User Preferences
-
-The assistant adapts to your workstyle:
-
-- **Verbosity Mode**: `minimal` | `adaptive` | `exhaustive`
-- **Notify For**: urgent, blocking, approvals_required
-- **Confirmation Policy**: Customizable rules for sending emails, deleting, calendar changes
-- **Trusted Contacts**: Auto-approve actions for specified contacts
-
-## Example Workflows
-
-### Time-Pressing Reschedule
-```
-Incoming: "Can we move 4:00 PM meeting to 4:30 PM?" (received at 3:35 PM)
-→ Assistant checks calendar for conflicts
-→ "Acme sync moved 4:00 → 4:30 (in 25 mins). No conflicts. OK to reschedule?"
-→ [Approve] [Suggest Alt] [Decline]
-→ Auto-updates calendar and sends confirmation
+```bash
+# Start all services (backend + frontend + Electron)
+./start-all.sh
 ```
 
-### Daily Digest
-Every weekday morning:
-- Top urgent threads
-- Pending approvals
-- Upcoming deadlines
-- Today's calendar risks/conflicts
-- Quick replies (1-tap send)
+This will:
+1. Start Flask backend API (port 5002)
+2. Start Vite dev server (port 5173)
+3. Launch Electron HUD window
+4. Enable hot module reload for development
 
-## Architecture
-
-```
-/src          - Core application code
-/docs         - Design notes and workflows
-/config       - Configuration files and env templates
-/tests        - Unit and integration tests
+```bash
+# Stop all services
+./kill-all.sh
 ```
 
-## Privacy & Security
+**Logs:**
+- Backend: `tail -f /tmp/flask-backend.log`
+- Electron HUD: `tail -f /tmp/electron-hud.log`
 
-- **PII Redaction**: Sensitive data redacted in logs
-- **No Third-Party Sharing**: All data stays local or in your approved services
-- **Audit Trail**: Full logging of actions with rationale
-- **Principle of Least Privilege**: Minimal permissions requested
+See **[electron-hud/START_HERE.md](./electron-hud/START_HERE.md)** for detailed launch instructions.
 
-## Development Status
+---
 
-This project is in active development. See `docs/roadmap.md` for planned features.
+## ⌨️ Keyboard Shortcuts
 
-## Contributing
+| Shortcut | Action |
+|----------|--------|
+| `Cmd+Shift+G` | Toggle Ghost Mode (click-through) |
+| `Cmd+Shift+H` | Hide/Show HUD |
+| `Escape` | Exit Ghost Mode |
+| `Cmd+K` | Focus search (coming soon) |
 
-Contributions welcome! Please read `docs/contributing.md` for guidelines.
+---
 
-## License
+## 🎨 HUD Information Architecture
 
-MIT License - see LICENSE file for details.
+### Header
+- Status indicator (OK/Needs Attention)
+- Now/Next preview
+- Search/quick-jump
+- Profile menu (quiet hours, preferences)
 
-## Support
+### Suggestions
+- AI-powered next actions with rationale
+- One-tap buttons: Approve, Reschedule, Reply, Archive
 
-For issues or questions, please open a GitHub issue or refer to `docs/troubleshooting.md`.
+### Notifications
+- Urgent & time-sensitive cards
+- Meeting changes, deadline alerts, VIP mentions
+
+### Chat
+- Ask/decide/delegate interface
+- Context pills: Gmail, Calendar, People, Docs, CRM
+- Draft preview with Edit/Send
+
+### Footer
+- Quiet hours toggle
+- Ghost/Peek mode switcher
+- Dock edge controls
+- Theme toggle (dark/light)
+
+---
+
+## 📊 Implementation Status
+
+| Milestone | Status | Features |
+|-----------|--------|----------|
+| **M1: Scheduling** | ✅ 70% | Detection, fast-path, booking links (API integration needed) |
+| **M2: Inbox Command** | ✅ 60% | Bundling, task extraction (Gmail API needed) |
+| **M3: Meeting Overlay** | ⚠️ 50% | UI complete, transcription integration needed |
+| **M4: Business Data Hub** | ✅ 40% | Shopify/Stripe demo, adapter framework ready |
+| **M5: Priority & Planning** | ✅ 80% | 6-signal engine, morning briefs, timebox plans |
+
+**Next Priorities:**
+1. Gmail/Google Calendar API integration
+2. Meeting transcription (Whisper.cpp or AssemblyAI)
+3. Privacy/consent/audit infrastructure
+4. HubSpot, Salesforce, Notion adapters
+5. Voice input capability
+
+See [Implementation Roadmap](#-implementation-roadmap) in CLAUDE.md for details.
+
+---
+
+## 🔒 Privacy & Safety
+
+- **Explicit Consent**: Visual consent banners for meeting recording/transcription
+- **Granular Privacy Controls**: Per-action confirmation policies
+- **Audit Trail**: Timestamp, actor, action, rationale logged locally
+- **PII Redaction**: SSNs, credit cards, API keys redacted from logs
+- **Zero-Retention Mode**: Optional on-device-only processing
+- **SOC 2 Roadmap**: Security documentation and DLP hooks in progress
+
+---
+
+## 🧪 Testing
+
+```bash
+# Run unit tests
+npm test
+
+# Run Electron HUD in dev mode
+cd electron-hud && npm run dev
+
+# Build production version
+npm run build
+```
+
+---
+
+## 📚 Documentation
+
+- **[CLAUDE.md](./CLAUDE.md)** - Complete product spec and requirements
+- **[electron-hud/README.md](./electron-hud/README.md)** - Technical implementation details
+- **[electron-hud/START_HERE.md](./electron-hud/START_HERE.md)** - Quick launch guide
+- **[MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md)** - Python HUD → React HUD transition
+
+---
+
+## 🤝 Contributing
+
+This project follows:
+- **Non-Regression Contract**: Overlay invariants must always pass
+- **Modular Architecture**: Adapter pattern for integrations
+- **Type Safety**: Full TypeScript with strict mode
+- **Accessibility**: WCAG AA compliance
+
+Before contributing:
+1. Read CLAUDE.md for product requirements
+2. Run overlay acceptance tests
+3. Ensure type safety (no `any` types)
+4. Test keyboard navigation
+
+---
+
+## 📝 License
+
+MIT License - see [LICENSE](./LICENSE) file for details.
+
+---
+
+## 💬 Support
+
+- Check **[electron-hud/START_HERE.md](./electron-hud/START_HERE.md)** for troubleshooting
+- Open a GitHub issue for bugs or feature requests
+- Review **[CLAUDE.md](./CLAUDE.md)** for product scope questions
