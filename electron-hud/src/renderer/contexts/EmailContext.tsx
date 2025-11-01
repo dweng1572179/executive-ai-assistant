@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import io, { Socket } from 'socket.io-client';
 import type { Email } from '../services/types';
 import { jwtAuth } from '../services/auth/JWTAuthService';
 
@@ -31,76 +30,6 @@ export function EmailProvider({ children }: { children: ReactNode }) {
   const [emails, setEmails] = useState<Email[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [socket, setSocket] = useState<Socket | null>(null);
-
-  // Initialize Socket.IO connection
-  useEffect(() => {
-    // Wait for JWT auth to be ready before connecting Socket.IO
-    const connectSocket = () => {
-      const token = jwtAuth.getToken();
-
-      const socketInstance = io('http://localhost:5002', {
-        query: {
-          token: token || '', // Include JWT token for authentication
-        },
-        transports: ['websocket', 'polling'],
-        reconnection: true,
-        reconnectionAttempts: 5,
-        reconnectionDelay: 1000,
-      });
-
-      socketInstance.on('connect', () => {
-        console.log('[EmailContext] ✅ Connected to Socket.IO');
-      });
-
-      socketInstance.on('disconnect', () => {
-        console.log('[EmailContext] ⚠️  Disconnected from Socket.IO');
-      });
-
-      socketInstance.on('connect_error', (error) => {
-        console.error('[EmailContext] ❌ Socket.IO connection error:', error.message);
-      });
-
-      socketInstance.on('error', (error) => {
-        console.error('[EmailContext] ❌ Socket.IO error:', error);
-      });
-
-      // Listen for email state changes from backend
-      socketInstance.on('email_deleted', (data: { email_id: string }) => {
-        console.log('[EmailContext] Email deleted:', data.email_id);
-        setEmails(prev => prev.filter(e => e.id !== data.email_id));
-      });
-
-      socketInstance.on('email_archived', (data: { email_id: string }) => {
-        console.log('[EmailContext] Email archived:', data.email_id);
-        setEmails(prev => prev.filter(e => e.id !== data.email_id));
-      });
-
-      socketInstance.on('email_read', (data: { email_id: string }) => {
-        console.log('[EmailContext] Email marked as read:', data.email_id);
-        setEmails(prev => prev.map(e =>
-          e.id === data.email_id ? { ...e, unread: false } : e
-        ));
-      });
-
-      setSocket(socketInstance);
-
-      return () => {
-        socketInstance.disconnect();
-      };
-    };
-
-    // If JWT is not ready yet, wait 1 second and retry
-    if (!jwtAuth.isAuthenticated()) {
-      console.log('[EmailContext] Waiting for JWT authentication...');
-      const timeout = setTimeout(() => {
-        connectSocket();
-      }, 1000);
-      return () => clearTimeout(timeout);
-    } else {
-      return connectSocket();
-    }
-  }, []);
 
   // Convert backend email format to frontend Email type
   const convertBackendEmail = useCallback((backendEmail: any): Email => {
