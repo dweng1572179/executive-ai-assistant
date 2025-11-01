@@ -36,8 +36,11 @@ export function EmailProvider({ children }: { children: ReactNode }) {
     return {
       id: backendEmail.id,
       threadId: backendEmail.thread_id || undefined,
-      from: backendEmail.from_email || 'Unknown Sender',
+      from: backendEmail.from_email || backendEmail.from_name || 'Unknown Sender',
+      from_name: backendEmail.from_name || '',
+      from_email: backendEmail.from_email || '',
       to: backendEmail.to_email || '',
+      to_email: backendEmail.to_email || '',
       subject: backendEmail.subject || '(No Subject)',
       body: backendEmail.body || '',
       snippet: backendEmail.snippet || '',

@@ -39,7 +39,10 @@ export interface Email {
   id: string;
   threadId?: string;
   from: string;
+  from_name?: string; // Sender's name (e.g., "John Doe")
+  from_email?: string; // Sender's email (e.g., "john@example.com")
   to: string | string[];
+  to_email?: string; // Recipient email
   cc?: string[];
   subject: string;
   body: string;
