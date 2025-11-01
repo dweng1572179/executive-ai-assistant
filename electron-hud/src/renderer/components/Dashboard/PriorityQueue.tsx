@@ -13,7 +13,6 @@ import {
   Clock,
   CheckCircle,
   Reply,
-  Archive,
   Trash2,
   MoreHorizontal,
   Zap,
@@ -186,7 +185,7 @@ function UrgencySection({
   authorityLevel: AuthorityLevel;
   setReplyEmail: (email: any) => void;
 }) {
-  const { archiveEmail } = useEmails();
+  const { doneWithEmail } = useEmails();
   const [showBatchMenu, setShowBatchMenu] = useState(false);
 
   const colorClasses = {
@@ -214,14 +213,14 @@ function UrgencySection({
     let successCount = 0;
 
     for (const email of emails) {
-      const success = await archiveEmail(email.id);
+      const success = await doneWithEmail(email.id);
       if (success) successCount++;
     }
 
     if (successCount === emails.length) {
-      toast?.success('All Done!', `Archived ${successCount} emails`);
+      toast?.success('All Done!', `Handled ${successCount} emails`);
     } else {
-      toast?.error('Partial Failure', `Archived ${successCount}/${emails.length} emails`);
+      toast?.error('Partial Failure', `Handled ${successCount}/${emails.length} emails`);
     }
   };
 
@@ -351,29 +350,17 @@ function PriorityEmailCard({
     setReplyEmail(formattedEmail);
   };
 
-  const { archiveEmail, deleteEmail } = useEmails();
+  const { doneWithEmail, deleteEmail } = useEmails();
 
   const handleDone = async (e: React.MouseEvent) => {
     e.stopPropagation();
 
-    const success = await archiveEmail(email.id);
+    const success = await doneWithEmail(email.id);
     if (success) {
-      toast?.success('Done!', 'Moved to archive');
+      toast?.success('Done!', 'Email handled - marked as read & removed from inbox');
     } else {
-      console.error('[PriorityQueue] Archive error');
+      console.error('[PriorityQueue] Done error');
       toast?.error('Error', 'Could not complete action');
-    }
-  };
-
-  const handleArchive = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setShowMoreMenu(false);
-
-    const success = await archiveEmail(email.id);
-    if (success) {
-      toast?.success('Archived', 'Email moved to archive');
-    } else {
-      toast?.error('Archive Failed', 'Could not archive email');
     }
   };
 
@@ -524,18 +511,12 @@ function PriorityEmailCard({
                       } else {
                         window.open(url, '_blank');
                       }
+                      setShowMoreMenu(false);
                     }}
                     className="w-full px-3 py-2 text-left text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 flex items-center gap-2"
                   >
                     <ExternalLink className="w-3 h-3" />
                     Open in Gmail
-                  </button>
-                  <button
-                    onClick={handleArchive}
-                    className="w-full px-3 py-2 text-left text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
-                  >
-                    <Archive className="w-3 h-3" />
-                    Archive
                   </button>
                   <button
                     onClick={handleDelete}

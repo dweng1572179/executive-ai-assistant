@@ -57,7 +57,7 @@ interface DraftedReply {
 }
 
 interface ActionPreview {
-  type: 'send_email' | 'reschedule' | 'create_task' | 'archive' | 'delete';
+  type: 'send_email' | 'reschedule' | 'create_task' | 'done' | 'delete';
   summary: string;
   details: any;
   confidence: number;
@@ -438,9 +438,9 @@ Write only the email body.`;
               : m
           )
         );
-      } else if (actionType === 'archive') {
-        // Archive email
-        toast?.error('Not Implemented', 'Archive action requires email ID');
+      } else if (actionType === 'done') {
+        // Mark email as done
+        toast?.error('Not Implemented', 'Done action requires email ID');
       } else if (actionType === 'delete') {
         // Delete email
         toast?.error('Not Implemented', 'Delete action requires email ID');
@@ -1047,7 +1047,7 @@ function extractActionPreview(data: any, authorityLevel: AuthorityLevel): Action
     let type: ActionPreview['type'] = 'send_email';
     if (action.type === 'schedule_meeting' || action.type === 'reschedule') type = 'reschedule';
     else if (action.type === 'create_task') type = 'create_task';
-    else if (action.type === 'archive' || action.type === 'archive_bundle') type = 'archive';
+    else if (action.type === 'done' || action.type === 'mark_done') type = 'done';
     else if (action.type === 'delete' || action.type === 'trash_email') type = 'delete';
 
     // Build summary from action params
