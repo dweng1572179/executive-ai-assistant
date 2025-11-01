@@ -1,0 +1,356 @@
+import React, { useState, useEffect, useCallback, Fragment } from 'react';
+import { Dialog, Transition } from '@headlessui/react';
+import { motion } from 'framer-motion';
+import { X, Send, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { cn } from '../../utils/cn';
+import { sendEmail, draftReply, DraftReplyResponse } from '../../hooks/useAPI';
+
+interface Email {
+  id: string;
+  from: string;
+  subject: string;
+  snippet: string;
+  category: string;
+  timestamp: string;
+}
+
+interface ReplyModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  email: Email;
+  onSuccess?: () => void;
+}
+
+export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyModalProps) {
+  const [draft, setDraft] = useState('');
+  const [subject, setSubject] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [aiContext, setAiContext] = useState<any>(null);
+  const [confidence, setConfidence] = useState<number | null>(null);
+
+  // PROACTIVE AI: Auto-generate with full context (calendar, email history, classification)
+  const generateDraft = useCallback(async () => {
+    setIsGenerating(true);
+    setError(null);
+
+    // INTELLIGENT: Include calendar context for meeting requests
+    const includeCalendar = email.category?.toLowerCase().includes('meeting') ||
+                            email.subject?.toLowerCase().includes('meeting') ||
+                            email.subject?.toLowerCase().includes('schedule');
+
+    // Create abort controller for timeout
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+
+    try {
+      const result: DraftReplyResponse = await Promise.race([
+        draftReply(email, undefined, includeCalendar), // Pass calendar context
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Request timed out after 30 seconds')), 30000)
+        )
+      ]);
+
+      clearTimeout(timeout);
+      setDraft(result.draft || result.body);
+      setSubject(result.subject || `Re: ${email.subject}`);
+      setAiContext(result.context || null);
+      setConfidence(result.confidence || null);
+    } catch (err) {
+      clearTimeout(timeout);
+      console.error('[ReplyModal] Draft generation failed:', err);
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+
+      // Show what context was attempted
+      const contextAttempted = includeCalendar ? 'calendar, email history, and classification' : 'email history and classification';
+      setError(
+        `AI draft generation failed (tried analyzing ${contextAttempted}): ${errorMessage}. You can type your reply manually below and still send.`
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }, [email]);
+
+  // Set default subject when modal opens and AUTO-GENERATE draft
+  useEffect(() => {
+    if (isOpen && email) {
+      setSubject(`Re: ${email.subject}`);
+      setDraft('');
+      setError(null);
+      setAiContext(null);
+      setConfidence(null);
+      // AUTO-GENERATE: Start drafting immediately for faster workflow
+      generateDraft();
+    }
+  }, [isOpen, email, generateDraft]);
+
+  const handleSend = async () => {
+    if (!draft.trim()) return;
+
+    setIsSending(true);
+    setError(null);
+    try {
+      await sendEmail(email.from, subject, draft, email.id);
+      onSuccess?.();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send email');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleClose = () => {
+    if (!isSending) {
+      setDraft('');
+      setSubject('');
+      setError(null);
+      setAiContext(null);
+      setConfidence(null);
+      onClose();
+    }
+  };
+
+  return (
+    <Transition appear show={isOpen} as={Fragment}>
+      <Dialog as="div" className="relative z-50" onClose={handleClose}>
+        {/* Backdrop */}
+        <Transition.Child
+          as={Fragment}
+          enter="ease-out duration-200"
+          enterFrom="opacity-0"
+          enterTo="opacity-100"
+          leave="ease-in duration-150"
+          leaveFrom="opacity-100"
+          leaveTo="opacity-0"
+        >
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
+        </Transition.Child>
+
+        <div className="fixed inset-0 overflow-y-auto">
+          <div className="flex min-h-full items-center justify-center p-4">
+            <Transition.Child
+              as={Fragment}
+              enter="ease-out duration-200"
+              enterFrom="opacity-0 scale-95"
+              enterTo="opacity-100 scale-100"
+              leave="ease-in duration-150"
+              leaveFrom="opacity-100 scale-100"
+              leaveTo="opacity-0 scale-95"
+            >
+              <Dialog.Panel className="w-full max-w-2xl transform overflow-hidden rounded-2xl bg-white dark:bg-gray-800 shadow-2xl transition-all">
+                {/* Header */}
+                <div className="bg-gradient-to-r from-primary-600 to-primary-700 px-6 py-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="text-white" size={20} />
+                    <Dialog.Title className="text-lg font-semibold text-white">
+                      Reply to {email.from.split('<')[0].trim()}
+                    </Dialog.Title>
+                  </div>
+                  <button
+                    onClick={handleClose}
+                    disabled={isSending}
+                    className="text-white/80 hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+
+                {/* Email Context */}
+                <div className="bg-gray-50 dark:bg-gray-900/50 px-6 py-3 border-b border-gray-200 dark:border-gray-700">
+                  <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                    Replying to: {email.from.split('<')[0].trim()}
+                  </div>
+                  <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                    {email.subject}
+                  </div>
+                </div>
+
+                {/* AI Context Analysis - Show Intelligence */}
+                {aiContext && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    className="bg-gradient-to-r from-primary-50 to-purple-50 dark:from-primary-900/20 dark:to-purple-900/20 px-6 py-3 border-b border-gray-200 dark:border-gray-700"
+                  >
+                    <div className="flex items-center gap-2 mb-2">
+                      <Sparkles className="w-3 h-3 text-primary-600 dark:text-primary-400" />
+                      <span className="text-xs font-semibold text-primary-900 dark:text-primary-100">
+                        AI Analysis
+                      </span>
+                      {confidence && (
+                        <span className="ml-auto text-xs text-primary-700 dark:text-primary-300">
+                          Confidence: {Math.round(confidence * 100)}%
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {aiContext.urgency === 'high' && (
+                        <span className="px-2 py-0.5 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 text-xs rounded">
+                          🚨 High Urgency
+                        </span>
+                      )}
+                      {aiContext.sentiment && (
+                        <span className={cn(
+                          "px-2 py-0.5 text-xs rounded",
+                          aiContext.sentiment === 'positive' && "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
+                          aiContext.sentiment === 'concerned' && "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300",
+                          aiContext.sentiment === 'neutral' && "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
+                        )}>
+                          {aiContext.sentiment === 'positive' ? '😊' : aiContext.sentiment === 'concerned' ? '😟' : '😐'} {aiContext.sentiment}
+                        </span>
+                      )}
+                      {aiContext.has_questions && (
+                        <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs rounded">
+                          ❓ Contains Questions ({aiContext.question_count})
+                        </span>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* Reply Form */}
+                <div className="p-6 space-y-4">
+                  {/* Subject */}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      Subject
+                    </label>
+                    <input
+                      type="text"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      disabled={isSending}
+                      className="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
+                    />
+                  </div>
+
+                  {/* Draft Message - Clean & Simple */}
+                  <div className="relative">
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                        Message
+                      </label>
+                      {!isGenerating && (
+                        <button
+                          onClick={generateDraft}
+                          disabled={isSending}
+                          className="flex items-center gap-1 px-3 py-1 bg-primary-600 hover:bg-primary-700 text-white text-xs rounded-lg transition-colors disabled:opacity-50"
+                        >
+                          <Sparkles size={12} />
+                          {draft ? 'Regenerate with AI' : 'Generate with AI'}
+                        </button>
+                      )}
+                    </div>
+
+                    {isGenerating ? (
+                      <div className="flex items-center justify-center h-64 bg-gradient-to-br from-primary-50 to-purple-50 dark:from-primary-900/20 dark:to-purple-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
+                        <div className="text-center max-w-md">
+                          <Loader2 className="w-8 h-8 text-primary-600 dark:text-primary-400 animate-spin mx-auto mb-3" />
+                          <p className="text-sm font-medium text-gray-900 dark:text-white mb-2">
+                            AI is drafting your reply...
+                          </p>
+                          <div className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
+                            <p>✓ Analyzing email intent & sentiment</p>
+                            <p>✓ Detecting urgency & questions</p>
+                            {(email.category?.toLowerCase().includes('meeting') ||
+                              email.subject?.toLowerCase().includes('meeting')) && (
+                              <p>✓ Checking calendar availability</p>
+                            )}
+                            <p>✓ Crafting personalized response</p>
+                          </div>
+                          <p className="text-xs text-gray-500 dark:text-gray-500 mt-3">
+                            Timeout protection: 30s
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <textarea
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        disabled={isSending}
+                        rows={14}
+                        placeholder="Type your reply here..."
+                        autoFocus
+                        className="w-full px-4 py-3 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50 resize-none"
+                      />
+                    )}
+                  </div>
+
+                  {/* Error Message with Retry */}
+                  {error && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3"
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                        <div className="flex-1">
+                          <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                          <button
+                            onClick={generateDraft}
+                            disabled={isGenerating}
+                            className="mt-2 text-xs text-red-700 dark:text-red-300 hover:text-red-900 dark:hover:text-red-100 underline disabled:opacity-50"
+                          >
+                            Try again
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+
+                {/* Footer Actions */}
+                <div className="bg-gray-50 dark:bg-gray-900/50 px-6 py-4 flex items-center justify-between border-t border-gray-200 dark:border-gray-700">
+                  <button
+                    onClick={generateDraft}
+                    disabled={isGenerating || isSending}
+                    className="text-sm text-gray-600 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors disabled:opacity-50 flex items-center gap-1"
+                  >
+                    <Sparkles size={14} />
+                    {draft ? 'Regenerate' : 'Generate AI Draft'}
+                  </button>
+
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleClose}
+                      disabled={isSending}
+                      className="px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <motion.button
+                      whileHover={isSending ? {} : { scale: 1.02 }}
+                      whileTap={isSending ? {} : { scale: 0.98 }}
+                      onClick={handleSend}
+                      disabled={isSending || isGenerating || !draft?.trim()}
+                      className={cn(
+                        'px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2',
+                        'bg-primary-600 hover:bg-primary-700 hover:shadow-lg text-white',
+                        'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary-600'
+                      )}
+                    >
+                      {isSending ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          Sending...
+                        </>
+                      ) : (
+                        <>
+                          <Send size={16} />
+                          Send
+                        </>
+                      )}
+                    </motion.button>
+                  </div>
+                </div>
+              </Dialog.Panel>
+            </Transition.Child>
+          </div>
+        </div>
+      </Dialog>
+    </Transition>
+  );
+}
