@@ -369,8 +369,15 @@ function setupIPC() {
   });
 }
 
+// Configure app BEFORE ready
+// Set app name for proper userData path (fixes IndexedDB issues)
+app.setName('Executive AI Assistant');
+
 // App lifecycle
 app.whenReady().then(() => {
+  // Log userData path for debugging
+  console.log('[App] userData path:', app.getPath('userData'));
+
   createWindow();
   createOverlayWindow(); // Create system-wide notification overlay
   setupGlobalShortcuts();
