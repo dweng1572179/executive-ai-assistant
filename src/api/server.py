@@ -1265,6 +1265,44 @@ def draft_reply_stream():
         if not email:
             return jsonify({"error": "email required"}), 400
 
+        # CRITICAL: Auto-detect meeting requests and ALWAYS check calendar (SAME AS /api/draft)
+        is_meeting_request = False
+        if drafter:
+            detected_intent = drafter.analyze_email_intent(email)
+            is_meeting_request = detected_intent == "meeting_request"
+
+            if is_meeting_request:
+                print(f"🗓️  [STREAM] Detected meeting request - forcing calendar check")
+                include_calendar = True  # Override user setting for SAFETY
+
+        # Get calendar availability if meeting-related or explicitly requested
+        availability = None
+        meeting_link = None
+        if include_calendar and calendar and calendar.connected:
+            try:
+                # Get availability for next 7 days
+                tomorrow = datetime.now() + timedelta(days=1)
+                week_out = datetime.now() + timedelta(days=7)
+
+                all_slots = []
+                current = tomorrow
+                while current < week_out:
+                    day_slots = calendar.get_free_slots(current, duration_minutes=30)
+                    all_slots.extend(day_slots)
+                    current += timedelta(days=1)
+
+                availability = all_slots[:10]  # Show top 10 slots
+
+                # Generate meeting link for confirmed meetings
+                if is_meeting_request and calendar:
+                    meeting_link = calendar.create_meeting_link(
+                        title=f"Meeting: {email.get('subject', 'Discussion')}",
+                        duration_minutes=30
+                    )
+                    print(f"🔗 [STREAM] Generated meeting link: {meeting_link}")
+            except Exception as e:
+                print(f"   ⚠️  [STREAM] Calendar check failed: {e}")
+
         def generate():
             """Generator function for SSE streaming."""
             try:
@@ -1309,7 +1347,7 @@ def draft_reply_stream():
                     "references": email.get("references", ""),
                 }
 
-                # Build intelligent request
+                # Build intelligent request WITH calendar data if available
                 if custom_instructions:
                     request_text = custom_instructions
                 else:
@@ -1318,12 +1356,24 @@ def draft_reply_stream():
                     subject = email.get("subject", "")
 
                     urgency_note = " This is urgent." if is_urgent else ""
-                    calendar_note = " Include calendar availability if they're asking about scheduling." if include_calendar else ""
 
+                    # Build request text with calendar availability if provided
                     request_text = (
-                        f"Draft a natural reply to {sender_name}'s email about '{subject}'.{urgency_note}{calendar_note} "
+                        f"Draft a natural reply to {sender_name}'s email about '{subject}'.{urgency_note} "
                         f"Respond to what they actually asked or said. Be concise and helpful."
                     )
+
+                    # CRITICAL: Add calendar availability to request if fetched
+                    if availability:
+                        request_text += "\n\nAvailable times:"
+                        for i, slot in enumerate(availability[:3], 1):
+                            start = slot["start"].strftime("%A, %B %d at %I:%M %p")
+                            duration = slot.get("duration_minutes", 30)
+                            request_text += f"\n  • {start} ({duration} min)"
+
+                    # Add meeting link if generated
+                    if meeting_link:
+                        request_text += f"\n\nMeeting link (include in response): {meeting_link}"
 
                 # Send metadata first (subject line)
                 subject_line = f"Re: {email.get('subject', '')}"
