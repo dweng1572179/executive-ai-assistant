@@ -1583,7 +1583,12 @@ def label_email(email_id):
         success = gmail.label_email(email_id, label)
 
         if success:
-            # Invalidate cache for immediate UI update
+            # CRITICAL: Remove from email_cache_service DB to force refresh with new labels
+            # (It will be re-added on next sync with correct labels)
+            if email_cache_service:
+                email_cache_service.remove_email(email_id)
+
+            # Invalidate old cache for immediate UI update
             invalidate_email_cache()
             socketio.emit("email_labeled", {"email_id": email_id, "label": label})
             return jsonify({"success": True})
@@ -1605,7 +1610,12 @@ def mark_email_read(email_id):
         success = gmail.mark_as_read(email_id)
 
         if success:
-            # Invalidate cache for immediate UI update
+            # CRITICAL: Remove from email_cache_service DB so it doesn't reappear as unread
+            # (It will be re-added on next sync with correct labels if still in inbox)
+            if email_cache_service:
+                email_cache_service.remove_email(email_id)
+
+            # Invalidate old cache for immediate UI update
             invalidate_email_cache()
             socketio.emit("email_read", {"email_id": email_id})
             return jsonify({"success": True})
@@ -1628,7 +1638,11 @@ def delete_email_endpoint(email_id):
         success = gmail.delete_email(email_id)
 
         if success:
-            # Invalidate cache for immediate UI update
+            # CRITICAL: Remove from email_cache_service DB so it doesn't reappear
+            if email_cache_service:
+                email_cache_service.remove_email(email_id)
+
+            # Invalidate old cache for immediate UI update
             invalidate_email_cache()
             socketio.emit("email_deleted", {"email_id": email_id})
             return jsonify({"success": True})
@@ -1651,7 +1665,11 @@ def archive_email_endpoint(email_id):
         success = gmail.archive_email(email_id)
 
         if success:
-            # Invalidate cache for immediate UI update
+            # CRITICAL: Remove from email_cache_service DB so it doesn't reappear
+            if email_cache_service:
+                email_cache_service.remove_email(email_id)
+
+            # Invalidate old cache for immediate UI update
             invalidate_email_cache()
             socketio.emit("email_archived", {"email_id": email_id})
             return jsonify({"success": True})
