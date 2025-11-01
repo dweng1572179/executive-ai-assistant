@@ -162,7 +162,7 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
 
   return (
     <Transition appear show={isOpen} as={Fragment}>
-      <Dialog as="div" className="relative z-50" onClose={handleClose}>
+      <Dialog as="div" className="relative z-[9999]" onClose={handleClose}>
         {/* Backdrop */}
         <Transition.Child
           as={Fragment}
