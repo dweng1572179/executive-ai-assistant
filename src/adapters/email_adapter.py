@@ -896,8 +896,56 @@ class GmailAdapter(EmailAdapter):
         return results
 
     @gmail_retry(max_retries=3, base_delay=1.0)
-    def send_email(self, to: str, subject: str, body: str, cc: Optional[List[str]] = None) -> bool:
-        """Send an email via Gmail with auto-retry."""
+    def get_message_headers(self, email_id: str) -> Optional[Dict[str, str]]:
+        """
+        Fetch email headers needed for threading (Message-ID, References).
+
+        Args:
+            email_id: Gmail message ID
+
+        Returns:
+            Dict with 'message_id', 'references', 'thread_id' or None if not found
+        """
+        if not self.connected or not self.service:
+            print("❌ GmailAdapter: Not connected")
+            return None
+
+        try:
+            message = self.service.users().messages().get(
+                userId="me",
+                id=email_id,
+                format="full"
+            ).execute()
+
+            headers = message.get("payload", {}).get("headers", [])
+            message_id = next((h["value"] for h in headers if h["name"].lower() == "message-id"), None)
+            references = next((h["value"] for h in headers if h["name"].lower() == "references"), "")
+            thread_id = message.get("threadId")
+
+            return {
+                "message_id": message_id,
+                "references": references,
+                "thread_id": thread_id
+            }
+        except Exception as e:
+            print(f"❌ GmailAdapter: Error fetching message headers for {email_id}: {e}")
+            return None
+
+    def send_email(self, to: str, subject: str, body: str, cc: Optional[List[str]] = None,
+                   in_reply_to_email_id: Optional[str] = None) -> bool:
+        """
+        Send an email via Gmail with proper threading support.
+
+        Args:
+            to: Recipient email address
+            subject: Email subject
+            body: Email body
+            cc: Optional list of CC recipients
+            in_reply_to_email_id: Gmail message ID to reply to (for threading)
+
+        Returns:
+            True if sent successfully
+        """
         if not self.connected or not self.service:
             print("❌ GmailAdapter: Not connected")
             return False
@@ -917,13 +965,42 @@ class GmailAdapter(EmailAdapter):
             if valid_cc:
                 message["cc"] = ", ".join(valid_cc)
 
+        # CRITICAL: Add threading headers if this is a reply
+        thread_id = None
+        if in_reply_to_email_id:
+            headers = self.get_message_headers(in_reply_to_email_id)
+            if headers and headers.get("message_id"):
+                # Set In-Reply-To header (REQUIRED for Gmail threading)
+                message["In-Reply-To"] = headers["message_id"]
+
+                # Set References header (maintains full conversation chain)
+                references = headers.get("references", "")
+                if references:
+                    # Append original Message-ID to References chain
+                    message["References"] = f"{references} {headers['message_id']}"
+                else:
+                    # Start References chain with original Message-ID
+                    message["References"] = headers["message_id"]
+
+                # Get thread ID for Gmail API
+                thread_id = headers.get("thread_id")
+
+                print(f"🔗 GmailAdapter: Threading reply to {in_reply_to_email_id} (thread: {thread_id})")
+
         # Encode message
         raw = base64.urlsafe_b64encode(message.as_bytes()).decode("utf-8")
 
-        # Send
-        self.service.users().messages().send(userId="me", body={"raw": raw}).execute()
+        # Send with thread ID if replying
+        send_body = {"raw": raw}
+        if thread_id:
+            send_body["threadId"] = thread_id
 
-        print(f"📤 GmailAdapter: Sent email to {to}")
+        self.service.users().messages().send(userId="me", body=send_body).execute()
+
+        if thread_id:
+            print(f"📤 GmailAdapter: Sent threaded reply to {to} (thread: {thread_id})")
+        else:
+            print(f"📤 GmailAdapter: Sent new email to {to}")
         return True
 
     @gmail_retry(max_retries=5, base_delay=1.0, silent_on_ssl_fail=True)
