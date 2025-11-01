@@ -234,24 +234,30 @@ export default function NewOverlayPage() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="w-[380px] flex-1 min-h-0 bg-white dark:bg-gray-900 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden"
             >
-              {/* OPTIMIZED Header - BIGGER */}
-              <div className="flex items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-primary-600 to-purple-600">
-                <div className="flex items-center gap-2.5">
+              {/* OPTIMIZED Header - BIGGER with 2-row layout */}
+              <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-primary-600 to-purple-600">
+                {/* Top row: Branding */}
+                <div className="flex items-center gap-2.5 mb-2">
                   <Sparkles className="w-6 h-6 text-white" />
-                  <h2 className="text-white font-bold text-base">Executive AI</h2>
-                  {totalCount > 0 && (
-                    <div className="px-2 py-0.5 rounded-full bg-white/20 text-white text-xs font-bold">
-                      {totalCount}
-                    </div>
-                  )}
-                  {priorityEmails.length > 0 && (
-                    <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-white text-xs font-semibold">
-                      <Timer className="w-3 h-3" />
-                      {totalTimeEstimate.label}
-                    </div>
-                  )}
+                  <h2 className="text-white font-bold text-lg">Executive AI</h2>
                 </div>
-                <div className="flex items-center gap-2">
+
+                {/* Bottom row: Stats and Controls */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {totalCount > 0 && (
+                      <div className="px-2 py-0.5 rounded-full bg-white/20 text-white text-xs font-bold">
+                        {totalCount}
+                      </div>
+                    )}
+                    {priorityEmails.length > 0 && (
+                      <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-white text-xs font-semibold">
+                        <Timer className="w-3 h-3" />
+                        {totalTimeEstimate.label}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
                   {/* Authority Level Toggle */}
                   <div className="flex gap-1 bg-white/10 rounded-lg p-0.5">
                     {(['AUTO', 'CONFIRM', 'SUGGEST'] as AuthorityLevel[]).map((level) => (
@@ -291,6 +297,7 @@ export default function NewOverlayPage() {
                   >
                     <ChevronRight className="w-5 h-5 text-white" />
                   </button>
+                </div>
                 </div>
               </div>
 

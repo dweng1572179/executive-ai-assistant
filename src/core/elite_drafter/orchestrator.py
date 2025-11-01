@@ -400,21 +400,35 @@ class EliteDrafter:
 
         # Required slots with ENRICHED metadata (#AI-19)
         required_slots = {
+            # Recipient (person who SENT the email we're replying to)
             "recipient": context.get("from", "Unknown") if context else "Unknown",
             "recipient_name": context.get("from_name", "") if context else "",
             "recipient_email": context.get("from_email", "") if context else "",
+            "from_name": context.get("from_name", "") if context else "",
+            "from_email": context.get("from_email", "") if context else "",
+
+            # USER (person WRITING the reply - CRITICAL!)
+            "user_email": context.get("user_email", "") if context else "",
+            "user_name": context.get("user_name", "") if context else "",
+
             "objective": intent,
             "CTA": "Please let me know",  # Default
             "timebox": None,  # To be filled
             "refs": [],
             # MAXIMIZE METADATA: Add rich context (#AI-19)
             "cc": context.get("cc", "") if context else "",
+            "to": context.get("to", "") if context else "",
             "is_important": context.get("is_important", False) if context else False,
             "is_starred": context.get("is_starred", False) if context else False,
             "attachments": context.get("attachments", []) if context else [],
             "has_attachments": context.get("has_attachments", False) if context else False,
             "timestamp": context.get("timestamp", "") if context else "",
+            "received_at": context.get("received_at", "") if context else "",
             "labels": context.get("labels", []) if context else [],
+            "message_id": context.get("message_id", "") if context else "",
+            "in_reply_to": context.get("in_reply_to", "") if context else "",
+            "references": context.get("references", "") if context else "",
+            "thread_id": context.get("thread_id", "") if context else "",
         }
 
         result = {"template": template, "required_slots": required_slots}
@@ -816,6 +830,19 @@ class EliteDrafter:
                 "\n**Context Notes (use this metadata to inform your draft):**\n" + "\n".join(context_notes) + "\n"
             )
 
+        # Extract user and sender info for PERFECT context
+        user_email = slots.get('user_email', '')
+        user_name = slots.get('user_name', '')
+        sender_email = slots.get('from_email', '')
+        sender_name = slots.get('from_name', slots.get('recipient', 'Unknown'))
+
+        # Build explicit context about WHO is writing TO WHOM
+        identity_context = ""
+        if user_name and sender_name:
+            identity_context = f"\n**YOU ARE: {user_name}** ({user_email})\n**REPLYING TO: {sender_name}** ({sender_email})\n"
+        elif user_email and sender_email:
+            identity_context = f"\n**YOU ARE: {user_email}**\n**REPLYING TO: {sender_email}**\n"
+
         prompt = f"""You are drafting a WORLD-CLASS email response. Write like a busy, intelligent executive - direct, clear, and authentic.
 
 **CRITICAL: Output format**
@@ -824,7 +851,7 @@ class EliteDrafter:
 - NO greeting (no "Hi", "Hey", "Dear") - we add that separately
 - NO sign-off (no "Thanks", "Best", signature) - we add that separately
 - Start immediately with your message content
-
+{identity_context}
 **Context:**
 Recipient: {slots.get('recipient', 'Unknown')}
 Intent: {template.get('intent', 'reply')}

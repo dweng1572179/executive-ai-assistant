@@ -1221,16 +1221,31 @@ def draft_reply_stream():
         def generate():
             """Generator function for SSE streaming."""
             try:
-                # Build thread context (same as non-streaming version)
+                # Fetch user's own email and name from Gmail
+                user_email = gmail.get_user_email() if gmail and gmail.connected else None
+                user_name = gmail.get_user_name() if gmail and gmail.connected else None
+
+                # Build thread context with 100% of metadata
                 thread_context = {
+                    # Email content
                     "subject": email.get("subject", ""),
                     "body": email.get("body", ""),
                     "snippet": email.get("snippet", ""),
+
+                    # Sender info (person who sent the email we're replying to)
                     "from": email.get("from", ""),
                     "from_name": email.get("from_name", ""),
                     "from_email": email.get("from_email", ""),
+
+                    # Recipient info (original TO/CC)
                     "to": email.get("to", ""),
                     "cc": email.get("cc", ""),
+
+                    # USER info (person writing the reply - CRITICAL!)
+                    "user_email": user_email,
+                    "user_name": user_name,
+
+                    # Metadata
                     "is_important": email.get("is_important", False),
                     "is_starred": email.get("is_starred", False),
                     "labels": email.get("labels", []),
@@ -1238,7 +1253,13 @@ def draft_reply_stream():
                     "has_attachments": len(email.get("attachments", [])) > 0,
                     "thread_id": email.get("thread_id", ""),
                     "timestamp": email.get("timestamp", ""),
+                    "received_at": email.get("received_at", ""),
                     "id": email.get("id", ""),
+
+                    # Additional Gmail metadata
+                    "message_id": email.get("message_id", ""),
+                    "in_reply_to": email.get("in_reply_to", ""),
+                    "references": email.get("references", ""),
                 }
 
                 # Build intelligent request
