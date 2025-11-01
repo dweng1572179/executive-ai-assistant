@@ -397,16 +397,16 @@ export default function NewOverlayPage() {
 
               {/* AI Chat Console - ALWAYS VISIBLE (Fixed Bottom Section) */}
               <div className="border-t-2 border-primary-500 dark:border-primary-600 bg-gray-50 dark:bg-gray-800 flex flex-col flex-shrink-0" style={{ height: '200px' }}>
-                <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-gray-100 to-gray-50 dark:from-gray-800 dark:to-gray-900">
-                  <MessageSquare className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-                  <h3 className="text-xs font-bold text-gray-900 dark:text-white">AI Chat</h3>
+                <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-gray-100 to-gray-50 dark:from-gray-800 dark:to-gray-900">
+                  <MessageSquare className="w-3.5 h-3.5 text-primary-600 dark:text-primary-400" />
+                  <h3 className="text-[10px] font-bold text-gray-900 dark:text-white">AI Chat</h3>
                 </div>
 
                 {/* Chat Messages */}
-                <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2 text-xs">
+                <div className="flex-1 overflow-y-auto px-2 py-1.5 space-y-1.5 text-[10px]">
                   {chatMessages.length === 0 && (
-                    <p className="text-gray-500 dark:text-gray-400 text-center py-4 text-xs">
-                      Ask me anything about your emails...
+                    <p className="text-gray-500 dark:text-gray-400 text-center py-3 text-[10px]">
+                      Ask me anything...
                     </p>
                   )}
                   {chatMessages.map((msg, idx) => (
@@ -415,7 +415,7 @@ export default function NewOverlayPage() {
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       className={cn(
-                        'p-2 rounded-lg max-w-[85%]',
+                        'p-1.5 rounded-lg max-w-[75%] break-words',
                         msg.role === 'user'
                           ? 'bg-primary-600 text-white ml-auto'
                           : 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white'
@@ -425,24 +425,24 @@ export default function NewOverlayPage() {
                     </motion.div>
                   ))}
                   {isChatProcessing && (
-                    <div className="flex gap-1 items-center bg-gray-200 dark:bg-gray-700 p-2 rounded-lg w-16">
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0 }} className="w-2 h-2 rounded-full bg-primary-500" />
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.2 }} className="w-2 h-2 rounded-full bg-primary-500" />
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.4 }} className="w-2 h-2 rounded-full bg-primary-500" />
+                    <div className="flex gap-1 items-center bg-gray-200 dark:bg-gray-700 p-1.5 rounded-lg w-14">
+                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0 }} className="w-1.5 h-1.5 rounded-full bg-primary-500" />
+                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.2 }} className="w-1.5 h-1.5 rounded-full bg-primary-500" />
+                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.4 }} className="w-1.5 h-1.5 rounded-full bg-primary-500" />
                     </div>
                   )}
                 </div>
 
                 {/* Chat Input */}
-                <form onSubmit={handleChatSubmit} className="px-3 pb-2">
+                <form onSubmit={handleChatSubmit} className="px-2 pb-2">
                   <div className="relative">
                     <input
                       type="text"
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      placeholder="Type a message..."
+                      placeholder="Type..."
                       disabled={isChatProcessing}
-                      className="w-full px-3 py-2 pr-10 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xs focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
+                      className="w-full px-2 py-1.5 pr-9 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[10px] focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
                     />
                     <button
                       type="submit"
@@ -570,24 +570,24 @@ function OptimizedEmailCard({
       onHoverEnd={() => setIsHovered(false)}
       onClick={onSelect}
       className={cn(
-        'bg-white dark:bg-gray-800 rounded-lg border-l-4 p-2 shadow-sm hover:shadow-md transition-all cursor-pointer',
+        'bg-white dark:bg-gray-800 rounded-lg border-l-4 p-1.5 shadow-sm hover:shadow-md transition-all cursor-pointer',
         urgencyBorderColor[urgencyColor],
         isSelected && 'ring-2 ring-primary-500'
       )}
     >
       {/* Email Info */}
-      <div className="flex items-start justify-between gap-1.5 mb-1.5">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 mb-0.5">
+      <div className="flex items-start justify-between gap-1 mb-1">
+        <div className="flex-1 min-w-0 overflow-hidden">
+          <div className="flex items-center gap-1 mb-0.5">
             <Mail className="w-3 h-3 text-primary-600 dark:text-primary-400 flex-shrink-0" />
-            <h4 className="font-semibold text-gray-900 dark:text-white text-[10px] truncate">
+            <h4 className="font-semibold text-gray-900 dark:text-white text-[9px] truncate">
               {email.from?.split('<')[0].trim() || 'Unknown'}
             </h4>
           </div>
-          <p className="text-[10px] text-gray-600 dark:text-gray-400 font-medium line-clamp-1 ml-4">
+          <p className="text-[9px] text-gray-600 dark:text-gray-400 font-medium truncate ml-3.5">
             {email.subject}
           </p>
-          <p className="text-[10px] text-gray-500 dark:text-gray-500 line-clamp-1 ml-4 mt-0.5">
+          <p className="text-[9px] text-gray-500 dark:text-gray-500 truncate ml-3.5 mt-0.5">
             {email.snippet}
           </p>
         </div>
@@ -621,10 +621,10 @@ function OptimizedEmailCard({
                 e.stopPropagation();
                 onReply();
               }}
-              className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-1 rounded bg-primary-600 text-white text-[10px] font-medium hover:bg-primary-700 transition-colors"
+              className="flex-1 flex items-center justify-center gap-0.5 px-1 py-1 rounded bg-primary-600 text-white text-[9px] font-medium hover:bg-primary-700 transition-colors"
             >
               <Sparkles className="w-2.5 h-2.5" />
-              <span>AI Reply</span>
+              <span>Reply</span>
             </button>
             <button
               onClick={(e) => {

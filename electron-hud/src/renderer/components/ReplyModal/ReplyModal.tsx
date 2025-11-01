@@ -9,8 +9,11 @@ import { jwtAuth } from '../../services/auth/JWTAuthService';
 interface Email {
   id: string;
   from: string;
+  from_email?: string; // Extracted email address
+  from_name?: string; // Sender name
   subject: string;
   snippet: string;
+  body?: string; // Full email body
   category: string;
   timestamp: string;
 }
@@ -147,7 +150,21 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
     setIsSending(true);
     setError(null);
     try {
-      await sendEmail(email.from, subject, draft, email.id);
+      // Extract email address - prefer from_email, fallback to parsing from field
+      let recipientEmail = email.from_email || email.from;
+
+      // If email.from is in format "Name <email@example.com>", extract the email
+      const emailMatch = recipientEmail.match(/<([^>]+)>/);
+      if (emailMatch) {
+        recipientEmail = emailMatch[1];
+      }
+
+      // Remove any extra whitespace
+      recipientEmail = recipientEmail.trim();
+
+      console.log('[ReplyModal] Sending to:', recipientEmail);
+
+      await sendEmail(recipientEmail, subject, draft, email.id);
       onSuccess?.();
       onClose();
     } catch (err) {
