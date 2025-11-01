@@ -910,8 +910,12 @@ class GmailAdapter(EmailAdapter):
         message["to"] = to
         message["subject"] = subject
 
+        # Only add CC if it's a non-empty list with valid emails
         if cc:
-            message["cc"] = ", ".join(cc)
+            # Filter out empty strings and whitespace-only strings
+            valid_cc = [email.strip() for email in cc if email and email.strip()]
+            if valid_cc:
+                message["cc"] = ", ".join(valid_cc)
 
         # Encode message
         raw = base64.urlsafe_b64encode(message.as_bytes()).decode("utf-8")

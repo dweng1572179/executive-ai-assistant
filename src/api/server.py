@@ -1496,7 +1496,8 @@ def send_email():
         if not sanitized_body:
             return jsonify({"error": f"Email body too large (max {EmailConfig.BODY_MAX_SIZE} chars)"}), 400
 
-        success = gmail.send_email(to, sanitized_subject, sanitized_body, thread_id)
+        # Note: thread_id is not used in send_email - Gmail handles threading via headers
+        success = gmail.send_email(to, sanitized_subject, sanitized_body)
 
         if success:
             # Invalidate cache for immediate UI update
