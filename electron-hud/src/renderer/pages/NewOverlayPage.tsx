@@ -234,11 +234,11 @@ export default function NewOverlayPage() {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="w-[380px] flex-1 min-h-0 bg-white dark:bg-gray-900 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden"
             >
-              {/* OPTIMIZED Header */}
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-primary-600 to-purple-600">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-white" />
-                  <h2 className="text-white font-semibold text-sm">Executive AI</h2>
+              {/* OPTIMIZED Header - BIGGER */}
+              <div className="flex items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-primary-600 to-purple-600">
+                <div className="flex items-center gap-2.5">
+                  <Sparkles className="w-6 h-6 text-white" />
+                  <h2 className="text-white font-bold text-base">Executive AI</h2>
                   {totalCount > 0 && (
                     <div className="px-2 py-0.5 rounded-full bg-white/20 text-white text-xs font-bold">
                       {totalCount}
@@ -294,8 +294,8 @@ export default function NewOverlayPage() {
                 </div>
               </div>
 
-              {/* OPTIMIZED Content Area - Scrollable */}
-              <div className="flex-1 overflow-y-auto">
+              {/* OPTIMIZED Content Area - Scrollable (emails only) */}
+              <div className="flex-1 overflow-y-auto min-h-0">
                 <div className="p-2 space-y-2">
                   {/* Priority Queue with Urgency Sections */}
                   <div>
@@ -388,18 +388,18 @@ export default function NewOverlayPage() {
                 </div>
               </div>
 
-              {/* OPTIMIZED Chat Console Section - Fixed Bottom */}
-              <div className="border-t border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/80 flex flex-col" style={{ maxHeight: '180px', minHeight: '120px' }}>
-                <div className="flex items-center gap-1.5 px-2 py-1 border-b border-gray-200 dark:border-gray-700">
-                  <MessageSquare className="w-3 h-3 text-primary-600 dark:text-primary-400" />
-                  <h3 className="text-[10px] font-semibold text-gray-900 dark:text-white">AI Chat</h3>
+              {/* AI Chat Console - ALWAYS VISIBLE (Fixed Bottom Section) */}
+              <div className="border-t-2 border-primary-500 dark:border-primary-600 bg-gray-50 dark:bg-gray-800 flex flex-col flex-shrink-0" style={{ height: '200px' }}>
+                <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-gray-100 to-gray-50 dark:from-gray-800 dark:to-gray-900">
+                  <MessageSquare className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                  <h3 className="text-xs font-bold text-gray-900 dark:text-white">AI Chat</h3>
                 </div>
 
                 {/* Chat Messages */}
-                <div className="flex-1 overflow-y-auto px-2 py-1.5 space-y-1.5 text-[10px]">
+                <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2 text-xs">
                   {chatMessages.length === 0 && (
-                    <p className="text-gray-500 dark:text-gray-400 text-center py-3 text-[10px]">
-                      Ask me anything...
+                    <p className="text-gray-500 dark:text-gray-400 text-center py-4 text-xs">
+                      Ask me anything about your emails...
                     </p>
                   )}
                   {chatMessages.map((msg, idx) => (
@@ -408,7 +408,7 @@ export default function NewOverlayPage() {
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       className={cn(
-                        'p-1.5 rounded-lg max-w-[85%]',
+                        'p-2 rounded-lg max-w-[85%]',
                         msg.role === 'user'
                           ? 'bg-primary-600 text-white ml-auto'
                           : 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white'
@@ -418,16 +418,16 @@ export default function NewOverlayPage() {
                     </motion.div>
                   ))}
                   {isChatProcessing && (
-                    <div className="flex gap-0.5 items-center bg-gray-200 dark:bg-gray-700 p-1.5 rounded-lg w-12">
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0 }} className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.2 }} className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.4 }} className="w-1.5 h-1.5 rounded-full bg-primary-500" />
+                    <div className="flex gap-1 items-center bg-gray-200 dark:bg-gray-700 p-2 rounded-lg w-16">
+                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0 }} className="w-2 h-2 rounded-full bg-primary-500" />
+                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.2 }} className="w-2 h-2 rounded-full bg-primary-500" />
+                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 0.8, delay: 0.4 }} className="w-2 h-2 rounded-full bg-primary-500" />
                     </div>
                   )}
                 </div>
 
                 {/* Chat Input */}
-                <form onSubmit={handleChatSubmit} className="px-2 pb-1.5">
+                <form onSubmit={handleChatSubmit} className="px-3 pb-2">
                   <div className="relative">
                     <input
                       type="text"
@@ -435,14 +435,14 @@ export default function NewOverlayPage() {
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="Type a message..."
                       disabled={isChatProcessing}
-                      className="w-full px-2 py-1.5 pr-8 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[10px] focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
+                      className="w-full px-3 py-2 pr-10 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xs focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
                     />
                     <button
                       type="submit"
                       disabled={!chatInput.trim() || isChatProcessing}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-lg bg-primary-600 text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-700 transition-colors"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg bg-primary-600 text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-700 transition-colors"
                     >
-                      <Send className="w-3 h-3" />
+                      <Send className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </form>

@@ -436,26 +436,29 @@ class EliteDrafter:
         prompt = self._build_draft_prompt(outline_result, retrieval_result, knobs)
 
         try:
-            # Call GPT-4o-mini with streaming enabled
+            # Call GPT-4o (UPGRADED FOR QUALITY) with streaming enabled
             stream = self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
+                model="gpt-4o",  # UPGRADED: Use flagship model for world-class quality
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are an expert email writer drafting on behalf of a busy executive.",
+                        "content": "You are an elite executive assistant who writes exceptionally high-quality, natural emails. Your drafts are clear, personalized, and professional - never generic or templated. You write like the executive themselves would write, with authentic voice and specific details.",
                     },
                     {"role": "user", "content": prompt},
                 ],
-                temperature=0.7,
-                max_tokens=500,
-                timeout=25,
+                temperature=0.8,  # Slightly higher for more natural variation
+                max_tokens=800,  # Increased for better quality
+                timeout=30,
                 stream=True,  # Enable streaming
             )
 
             # Yield chunks as they arrive
             for chunk in stream:
                 if chunk.choices[0].delta.content:
-                    yield chunk.choices[0].delta.content
+                    content = chunk.choices[0].delta.content
+                    # Filter out any SUBJECT: or BODY: labels if they appear
+                    if not content.upper().startswith('SUBJECT:') and not content.upper().startswith('BODY:'):
+                        yield content
 
         except Exception as e:
             print(f"❌ Stage 3: Streaming draft failed - {e}")
@@ -813,35 +816,39 @@ class EliteDrafter:
                 "\n**Context Notes (use this metadata to inform your draft):**\n" + "\n".join(context_notes) + "\n"
             )
 
-        prompt = f"""You are drafting the BODY of an email (no greeting, no sign-off - we'll add those separately). Match the user's writing style from examples.
+        prompt = f"""You are drafting a WORLD-CLASS email response. Write like a busy, intelligent executive - direct, clear, and authentic.
 
-**User's Writing Style:**
-- Formality level: {formality}
-- Tone for this recipient: {tone_delta}
-{('- Preferences: ' + ', '.join(style_instructions)) if style_instructions else ''}
+**CRITICAL: Output format**
+- Write ONLY the main email body text
+- NO labels like "SUBJECT:" or "BODY:"
+- NO greeting (no "Hi", "Hey", "Dear") - we add that separately
+- NO sign-off (no "Thanks", "Best", signature) - we add that separately
+- Start immediately with your message content
 
-**Email to Draft:**
+**Context:**
 Recipient: {slots.get('recipient', 'Unknown')}
 Intent: {template.get('intent', 'reply')}
 Purpose: {slots.get('objective', 'respond')}
 {context_section}
-**Examples of user's similar emails (body style reference):**
-{compressed_snippets if compressed_snippets else 'No similar examples found'}
 
-**Instructions:**
-1. Write ONLY the email body content (no greeting like "Hi/Hey/Dear", no sign-off like "Thanks/Best")
-2. {style_instructions[0] if style_instructions else 'Write clearly and concisely'}
-3. Match the tone and style from examples
-4. Do NOT use placeholders like [Your Name] or [Your Position]
-5. Length: {knobs.get('length', 'tight')} ({knobs.get('length', 'tight')} = under 100 words)
-6. Start directly with the email content
-7. Use the context notes above to make your draft more relevant and contextual
+**Writing Style Guide:**
+- Formality: {formality}
+- Tone: {tone_delta}
+{('- ' + ', '.join(style_instructions)) if style_instructions else ''}
 
-Format your response as:
-SUBJECT: [subject line]
+**Examples of user's writing style:**
+{compressed_snippets if compressed_snippets else 'Write naturally and professionally'}
 
-BODY: [email body content only - no greeting or sign-off]
-"""
+**Quality Standards (WORLD-CLASS):**
+1. Be SPECIFIC and CONTEXTUAL - reference actual details from their email
+2. Sound like a real person, not a template or AI
+3. Get straight to the point - no fluff or generic phrases
+4. Use concrete details, names, dates, specifics
+5. Match the executive's actual voice from examples
+6. Keep it concise ({knobs.get('length', 'tight')} = under 100 words)
+7. NO placeholders like [Your Name], [Company], etc.
+
+Write the email body now:"""
 
         return prompt
 
