@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { X, Send, Loader2, Sparkles, AlertCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { sendEmail, draftReply, DraftReplyResponse } from '../../hooks/useAPI';
+import { jwtAuth } from '../../services/auth/JWTAuthService';
 
 interface Email {
   id: string;
@@ -43,11 +44,18 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
                             email.subject?.toLowerCase().includes('schedule');
 
     try {
+      // Wait for JWT to be ready
+      if (!jwtAuth.isAuthenticated()) {
+        throw new Error('Please authenticate first');
+      }
+
+      const token = jwtAuth.getToken();
+
       const response = await fetch('http://localhost:5002/api/draft-stream', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('jwt_token') || ''}`,
+          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
           email,
@@ -121,7 +129,7 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
     }
   }, [email]);
 
-  // Set default subject when modal opens and AUTO-GENERATE draft
+  // Set default subject when modal opens (DON'T auto-generate to avoid auth issues)
   useEffect(() => {
     if (isOpen && email) {
       setSubject(`Re: ${email.subject}`);
@@ -129,10 +137,9 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       setError(null);
       setAiContext(null);
       setConfidence(null);
-      // AUTO-GENERATE: Start drafting immediately for faster workflow
-      generateDraft();
+      // Don't auto-generate - let user click button to avoid 401 errors
     }
-  }, [isOpen, email, generateDraft]);
+  }, [isOpen, email]);
 
   const handleSend = async () => {
     if (!draft.trim()) return;
@@ -158,11 +165,17 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
     setError(null);
 
     try {
+      if (!jwtAuth.isAuthenticated()) {
+        throw new Error('Please authenticate first');
+      }
+
+      const token = jwtAuth.getToken();
+
       const response = await fetch('http://localhost:5002/api/refine', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('jwt_token') || ''}`,
+          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
           draft,
