@@ -400,6 +400,11 @@ class EliteDrafter:
 
         # Required slots with ENRICHED metadata (#AI-19)
         required_slots = {
+            # EMAIL CONTENT (CRITICAL - what they actually said!)
+            "subject": context.get("subject", "") if context else "",
+            "body": context.get("body", "") if context else "",
+            "snippet": context.get("snippet", "") if context else "",
+
             # Recipient (person who SENT the email we're replying to)
             "recipient": context.get("from", "Unknown") if context else "Unknown",
             "recipient_name": context.get("from_name", "") if context else "",
@@ -449,6 +454,13 @@ class EliteDrafter:
         # Build prompt with style context
         prompt = self._build_draft_prompt(outline_result, retrieval_result, knobs)
 
+        # DEBUG: Log what we're sending to AI (first 500 chars)
+        print(f"[DEBUG] Prompt preview: {prompt[:500]}...")
+        slots = outline_result.get("required_slots", {})
+        print(f"[DEBUG] Email subject: {slots.get('subject', 'N/A')}")
+        print(f"[DEBUG] Email body length: {len(slots.get('body', ''))} chars")
+        print(f"[DEBUG] User: {slots.get('user_name', 'N/A')} -> Sender: {slots.get('from_name', 'N/A')}")
+
         try:
             # Call GPT-4o (UPGRADED FOR QUALITY) with streaming enabled
             stream = self.openai_client.chat.completions.create(
@@ -456,12 +468,12 @@ class EliteDrafter:
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are an elite executive assistant who writes exceptionally high-quality, natural emails. Your drafts are clear, personalized, and professional - never generic or templated. You write like the executive themselves would write, with authentic voice and specific details.",
+                        "content": "You are a world-class email ghostwriter. Every draft you write is so good it requires ZERO edits. You write with the precision of a CEO, the clarity of a journalist, and the efficiency of a special forces operator. No fluff, no templates, no generic phrases - only specific, actionable, human communication. Your emails get straight to the point and make decisions easy.",
                     },
                     {"role": "user", "content": prompt},
                 ],
-                temperature=0.8,  # Slightly higher for more natural variation
-                max_tokens=800,  # Increased for better quality
+                temperature=0.9,  # Higher for more human, less robotic
+                max_tokens=1000,  # Room for thorough, quality responses
                 timeout=30,
                 stream=True,  # Enable streaming
             )
@@ -843,39 +855,64 @@ class EliteDrafter:
         elif user_email and sender_email:
             identity_context = f"\n**YOU ARE: {user_email}**\n**REPLYING TO: {sender_email}**\n"
 
-        prompt = f"""You are drafting a WORLD-CLASS email response. Write like a busy, intelligent executive - direct, clear, and authentic.
+        # CRITICAL: Include the ACTUAL email content they're replying to
+        email_subject = slots.get('subject', '')
+        email_body = slots.get('body', '')
+        email_snippet = slots.get('snippet', '')
 
-**CRITICAL: Output format**
-- Write ONLY the main email body text
-- NO labels like "SUBJECT:" or "BODY:"
-- NO greeting (no "Hi", "Hey", "Dear") - we add that separately
-- NO sign-off (no "Thanks", "Best", signature) - we add that separately
-- Start immediately with your message content
-{identity_context}
-**Context:**
-Recipient: {slots.get('recipient', 'Unknown')}
-Intent: {template.get('intent', 'reply')}
-Purpose: {slots.get('objective', 'respond')}
+        # Build the original email section
+        original_email_section = ""
+        if email_subject or email_body:
+            original_email_section = f"\n**ORIGINAL EMAIL FROM {sender_name}:**\n"
+            if email_subject:
+                original_email_section += f"Subject: {email_subject}\n\n"
+            if email_body:
+                # Truncate very long emails but keep all important content
+                body_text = email_body[:2000] + ("..." if len(email_body) > 2000 else "")
+                original_email_section += f"{body_text}\n"
+            elif email_snippet:
+                original_email_section += f"{email_snippet}\n"
+
+        prompt = f"""Draft a PERFECT email reply. This must be so good the user needs ZERO edits.
+{identity_context}{original_email_section}
+**CRITICAL OUTPUT FORMAT:**
+- Write ONLY the email body text (no labels, no "SUBJECT:", no "BODY:")
+- NO greeting (we add that automatically)
+- NO sign-off (we add that automatically)
+- Start directly with your first sentence
+
+**WHO YOU'RE WRITING TO:**
+{sender_name} ({sender_email})
+
+**YOUR TASK:**
+Reply to their email above. Your response MUST:
+1. **DIRECTLY ADDRESS** what they said - quote or reference specific points from their email
+2. **BE ULTRA-SPECIFIC** - use names, dates, numbers, concrete details (never vague)
+3. **SOUND HUMAN** - write like a busy professional, not a chatbot or template
+4. **ANSWER THEIR QUESTION** - if they asked something, answer it clearly
+5. **TAKE ACTION** - if they need something, commit or decline clearly
+6. **BE CONCISE** - under 100 words, every sentence must add value
 {context_section}
 
-**Writing Style Guide:**
-- Formality: {formality}
-- Tone: {tone_delta}
-{('- ' + ', '.join(style_instructions)) if style_instructions else ''}
+**WRITING STYLE TO MATCH:**
+{compressed_snippets if compressed_snippets else 'Professional, direct, friendly but efficient'}
 
-**Examples of user's writing style:**
-{compressed_snippets if compressed_snippets else 'Write naturally and professionally'}
+**FORBIDDEN MISTAKES:**
+❌ Generic phrases like "I hope this email finds you well", "Thanks for reaching out"
+❌ Vague language like "soon", "shortly", "we'll look into it"
+❌ Placeholders like [insert name], [your company]
+❌ Restating what they already said without adding value
+❌ Being overly formal or robotic
 
-**Quality Standards (WORLD-CLASS):**
-1. Be SPECIFIC and CONTEXTUAL - reference actual details from their email
-2. Sound like a real person, not a template or AI
-3. Get straight to the point - no fluff or generic phrases
-4. Use concrete details, names, dates, specifics
-5. Match the executive's actual voice from examples
-6. Keep it concise ({knobs.get('length', 'tight')} = under 100 words)
-7. NO placeholders like [Your Name], [Company], etc.
+**EXAMPLES OF PERFECT REPLIES:**
 
-Write the email body now:"""
+Bad: "Thanks for your email. I'll look into this and get back to you soon."
+Good: "I can review the Q3 report by Thursday 2pm. I'll send you my feedback on the revenue projections."
+
+Bad: "I appreciate you reaching out about this matter."
+Good: "Yes, let's meet Tuesday at 3pm to discuss the vendor contract."
+
+Now write the PERFECT reply (body only, no greeting/signoff):"""
 
         return prompt
 
