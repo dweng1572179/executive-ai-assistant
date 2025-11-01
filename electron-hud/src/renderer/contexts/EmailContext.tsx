@@ -19,7 +19,7 @@ interface EmailContextValue {
   loading: boolean;
   error: string | null;
   deleteEmail: (emailId: string) => Promise<boolean>;
-  archiveEmail: (emailId: string) => Promise<boolean>;
+  doneWithEmail: (emailId: string) => Promise<boolean>; // Mark as read + remove from inbox (was "archive")
   markAsRead: (emailId: string) => Promise<boolean>;
   refreshEmails: () => Promise<void>;
 }
@@ -134,9 +134,9 @@ export function EmailProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const archiveEmail = useCallback(async (emailId: string): Promise<boolean> => {
+  const doneWithEmail = useCallback(async (emailId: string): Promise<boolean> => {
     try {
-      console.log('[EmailContext] Archiving email:', emailId);
+      console.log('[EmailContext] Marking email as done (read + remove from inbox):', emailId);
 
       const response = await fetch(`http://localhost:5002/api/email/${emailId}/archive`, {
         method: 'POST',
@@ -144,14 +144,14 @@ export function EmailProvider({ children }: { children: ReactNode }) {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to archive email');
+        throw new Error('Failed to mark email as done');
       }
 
-      // Optimistic update (will be confirmed by Socket.IO event)
+      // Optimistic update - remove from queue immediately
       setEmails(prev => prev.filter(e => e.id !== emailId));
       return true;
     } catch (err) {
-      console.error('[EmailContext] Archive error:', err);
+      console.error('[EmailContext] Done error:', err);
       return false;
     }
   }, []);
@@ -185,7 +185,7 @@ export function EmailProvider({ children }: { children: ReactNode }) {
     loading,
     error,
     deleteEmail,
-    archiveEmail,
+    doneWithEmail,
     markAsRead,
     refreshEmails,
   };

@@ -165,6 +165,10 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       console.log('[ReplyModal] Sending to:', recipientEmail);
 
       await sendEmail(recipientEmail, subject, draft, email.id);
+
+      // Email sent successfully - now it's handled, remove from queue
+      console.log('[ReplyModal] Email sent successfully, marking as handled');
+
       onSuccess?.();
       onClose();
     } catch (err) {

@@ -1500,10 +1500,17 @@ def send_email():
         success = gmail.send_email(to, sanitized_subject, sanitized_body)
 
         if success:
+            # Mark the original email as read and remove from inbox (we're done with it!)
+            if thread_id:
+                # Mark as read
+                gmail.mark_as_read(thread_id)
+                # Remove from inbox (archive it, but user thinks of it as "done")
+                gmail.archive_email(thread_id, mark_read=True)
+
             # Invalidate cache for immediate UI update
             invalidate_email_cache()
             # Emit WebSocket event
-            socketio.emit("email_sent", {"to": to, "subject": sanitized_subject})
+            socketio.emit("email_sent", {"to": to, "subject": sanitized_subject, "original_email_id": thread_id})
             return jsonify({"success": True})
         else:
             return jsonify({"error": "Failed to send email"}), 500

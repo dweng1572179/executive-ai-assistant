@@ -7,7 +7,7 @@
  *   - Urgency Sections: Urgent, Time-Sensitive, Approvals (with time estimates)
  *   - Strategic Suggestions: AI-powered action recommendations
  *   - AI Chat Console: Natural language commands
- *   - Email Actions: AI Reply, Archive, Delete (one-click)
+ *   - Email Actions: AI Reply, Done, Delete (one-click)
  *
  * Design: Non-blocking, professional, smooth animations, complete feature parity
  */
@@ -17,7 +17,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Mail,
   Reply,
-  Archive,
+  CheckCircle2,
   Trash2,
   Clock,
   X,
@@ -83,7 +83,7 @@ export default function NewOverlayPage() {
   }, []);
 
   // Use EmailContext for real-time email state
-  const { emails, archiveEmail, deleteEmail, markAsRead, refreshEmails } = useEmails();
+  const { emails, doneWithEmail, deleteEmail, markAsRead, refreshEmails } = useEmails();
 
   // Get priority emails and urgency bands
   const priorityEmails = classifyByPriority(emails).slice(0, 15);
@@ -118,10 +118,10 @@ export default function NewOverlayPage() {
     });
   };
 
-  const handleArchive = async (email: PriorityEmail) => {
-    const success = await archiveEmail(email.id);
+  const handleDone = async (email: PriorityEmail) => {
+    const success = await doneWithEmail(email.id);
     if (success) {
-      toast?.success('Archived', `Email from ${email.from.split('<')[0].trim()}`);
+      toast?.success('Done', `Handled email from ${email.from.split('<')[0].trim()}`);
     }
   };
 
@@ -329,7 +329,7 @@ export default function NewOverlayPage() {
                             color="red"
                             emails={urgentEmails}
                             onReply={handleReply}
-                            onArchive={handleArchive}
+                            onDone={handleDone}
                             onDelete={handleDelete}
                             selectedEmailId={selectedEmailId}
                             setSelectedEmailId={setSelectedEmailId}
@@ -344,7 +344,7 @@ export default function NewOverlayPage() {
                             color="orange"
                             emails={timeSensitiveEmails}
                             onReply={handleReply}
-                            onArchive={handleArchive}
+                            onDone={handleDone}
                             onDelete={handleDelete}
                             selectedEmailId={selectedEmailId}
                             setSelectedEmailId={setSelectedEmailId}
@@ -359,7 +359,7 @@ export default function NewOverlayPage() {
                             color="blue"
                             emails={approvalsEmails}
                             onReply={handleReply}
-                            onArchive={handleArchive}
+                            onDone={handleDone}
                             onDelete={handleDelete}
                             selectedEmailId={selectedEmailId}
                             setSelectedEmailId={setSelectedEmailId}
@@ -518,7 +518,7 @@ function UrgencySection({
             key={email.id}
             email={email}
             onReply={() => onReply(email)}
-            onArchive={() => onArchive(email)}
+            onDone={() => onDone(email)}
             onDelete={() => onDelete(email)}
             isSelected={selectedEmailId === email.id}
             onSelect={() => setSelectedEmailId(email.id)}
@@ -534,7 +534,7 @@ function UrgencySection({
 interface OptimizedEmailCardProps {
   email: PriorityEmail;
   onReply: () => void;
-  onArchive: () => void;
+  onDone: () => void;
   onDelete: () => void;
   isSelected: boolean;
   onSelect: () => void;
@@ -544,7 +544,7 @@ interface OptimizedEmailCardProps {
 function OptimizedEmailCard({
   email,
   onReply,
-  onArchive,
+  onDone,
   onDelete,
   isSelected,
   onSelect,
@@ -645,12 +645,12 @@ function OptimizedEmailCard({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onArchive();
+                onDone();
               }}
-              className="p-1.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-              title="Archive"
+              className="p-1.5 rounded bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50 transition-colors"
+              title="Done (mark as read & handled)"
             >
-              <Archive className="w-3 h-3" />
+              <CheckCircle2 className="w-3 h-3" />
             </button>
             <button
               onClick={(e) => {
@@ -658,7 +658,7 @@ function OptimizedEmailCard({
                 onDelete();
               }}
               className="p-1 rounded bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors"
-              title="Delete"
+              title="Delete (move to trash)"
             >
               <Trash2 className="w-3 h-3" />
             </button>
