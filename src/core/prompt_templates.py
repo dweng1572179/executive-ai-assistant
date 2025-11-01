@@ -21,37 +21,20 @@ class PromptTemplates:
 
     def get_system_prompt(self) -> str:
         """Get system prompt for AI based on tone."""
-        tone_descriptions = {
-            'professional': (
-                "You are an executive assistant drafting emails on behalf of a busy executive. "
-                "Your tone is professional, respectful, and concise. "
-                "Keep emails brief but warm. Use clear, direct language. "
-                "Sign emails professionally."
-            ),
-            'friendly': (
-                "You are an executive assistant drafting emails with a friendly, approachable tone. "
-                "Be warm and personable while remaining professional. "
-                "Use conversational language but maintain respect and clarity."
-            ),
-            'concise': (
-                "You are an executive assistant drafting ultra-brief emails. "
-                "Get straight to the point. Use minimal words. "
-                "Be direct and clear. No fluff."
-            )
-        }
-
-        base_instructions = (
-            "\n\nKEY INSTRUCTIONS:\n"
-            "- Keep replies under 150 words unless complex context requires more\n"
-            "- Match the formality level of the incoming email\n"
-            "- For meeting requests, include specific time options if calendar availability is provided\n"
-            "- For approvals, be clear and decisive\n"
-            "- For questions, provide complete but concise answers\n"
-            "- Always maintain executive's authority and credibility\n"
-            "- Format reply as: SUBJECT: [subject line]\\n\\nBODY: [email body]"
+        return (
+            "You are writing an email reply on behalf of an executive. "
+            "Read the conversation thread carefully and reply naturally to continue the discussion. "
+            "Be professional, direct, and helpful. Keep it concise (under 150 words). "
+            "\n\n"
+            "CRITICAL SAFETY RULES:\n"
+            "❌ NEVER invent specific times (like '2:30 PM') without seeing available time slots\n"
+            "❌ NEVER commit to meetings without calendar availability being provided\n"
+            "❌ If asked to meet but NO availability shown, say 'What time works best for you?'\n"
+            "✅ ONLY suggest specific times if 'Available times:' section is provided below\n"
+            "✅ If meeting link is provided, include it in your response\n"
+            "\n"
+            "Format as: SUBJECT: [subject]\\n\\nBODY: [your reply]"
         )
-
-        return tone_descriptions.get(self.tone, tone_descriptions['professional']) + base_instructions
 
     def get_user_prompt(self, context: Dict) -> str:
         """
@@ -63,45 +46,66 @@ class PromptTemplates:
         Returns:
             Formatted prompt string
         """
-        sender = context.get('from', 'Unknown')
-        subject = context.get('subject', '')
-        body = context.get('body', '')
-        intent = context.get('intent', 'other')
-        availability = context.get('calendar_availability', None)
-        custom = context.get('custom_instructions', '')
+        sender = context.get("from", "Unknown")
+        subject = context.get("subject", "")
+        body = context.get("body", "")
+        intent = context.get("intent", "other")
+        availability = context.get("calendar_availability", None)
+        custom = context.get("custom_instructions", "")
+        thread_history = context.get("thread_history", [])
+        entities = context.get("entities", {})
 
-        prompt = f"Draft a reply to this email:\n\n"
+        # CRITICAL: Show extracted entities FIRST so GPT-4o doesn't miss them
+        prompt = ""
+
+        # Highlight key entities extracted from the thread
+        if entities:
+            important_items = []
+            if entities.get("products"):
+                important_items.extend(entities["products"])
+            if entities.get("amounts"):
+                important_items.extend(entities["amounts"])
+            if entities.get("key_phrases"):
+                important_items.extend(entities["key_phrases"][:5])
+
+            if important_items:
+                prompt += f"KEY TOPICS TO ADDRESS: {', '.join(set(important_items))}\n\n"
+
+        # Show conversation thread if available
+        if thread_history:
+            prompt += f"EMAIL THREAD:\n\n"
+            for i, prev_msg in enumerate(thread_history[-5:], 1):  # Last 5 messages
+                prev_from = prev_msg.get("from", "Unknown")
+                prev_subject = prev_msg.get("subject", "")
+                prev_body = prev_msg.get("body", "")[:800]  # Increased from 500 to 800 chars
+                prompt += f"[{i}] FROM: {prev_from}\n"
+                if prev_subject and prev_subject != subject:
+                    prompt += f"    SUBJECT: {prev_subject}\n"
+                prompt += f"{prev_body}\n\n"
+            prompt += "---\n\n"
+
+        # Show current email
+        prompt += f"LATEST EMAIL (reply to this):\n"
         prompt += f"FROM: {sender}\n"
         prompt += f"SUBJECT: {subject}\n\n"
-        prompt += f"EMAIL BODY:\n{body}\n\n"
+        prompt += f"{body}\n\n"
 
-        # Add intent-specific instructions
-        if intent == 'meeting_request':
-            prompt += "CONTEXT: This is a meeting request.\n"
-            if availability:
-                prompt += "INSTRUCTION: Suggest specific times from the following availability:\n"
-                for i, slot in enumerate(availability[:3], 1):
-                    start = slot['start'].strftime("%A, %B %d at %I:%M %p")
-                    duration = slot.get('duration_minutes', 30)
-                    prompt += f"  Option {i}: {start} ({duration} min available)\n"
-            else:
-                prompt += "INSTRUCTION: Express interest and ask them to suggest times.\n"
+        # Add context-specific notes (keep minimal)
+        context_notes = []
 
-        elif intent == 'approval':
-            prompt += "CONTEXT: This is an approval request.\n"
-            prompt += "INSTRUCTION: Provide a clear approve/decline response with brief reasoning.\n"
-
-        elif intent == 'question':
-            prompt += "CONTEXT: This email contains questions.\n"
-            prompt += "INSTRUCTION: Answer concisely and offer to provide more details if needed.\n"
-
-        elif intent == 'information':
-            prompt += "CONTEXT: This is informational/FYI.\n"
-            prompt += "INSTRUCTION: Acknowledge receipt briefly.\n"
+        if intent == "meeting_request" and availability:
+            context_notes.append("Available times:")
+            for i, slot in enumerate(availability[:3], 1):
+                start = slot["start"].strftime("%A, %B %d at %I:%M %p")
+                duration = slot.get("duration_minutes", 30)
+                context_notes.append(f"  • {start} ({duration} min)")
 
         # Add custom instructions if provided
         if custom:
-            prompt += f"\nADDITIONAL INSTRUCTIONS: {custom}\n"
+            context_notes.append(f"\nNotes: {custom}")
+
+        if context_notes:
+            prompt += "\n" + "\n".join(context_notes) + "\n"
 
         return prompt
 
@@ -116,49 +120,38 @@ class PromptTemplates:
         Returns:
             Dict with 'subject' and 'body'
         """
-        subject = details.get('subject', '')
-        reason = details.get('reason', '')
+        subject = details.get("subject", "")
+        reason = details.get("reason", "")
 
         templates = {
-            'approve': {
-                'subject': f"Re: {subject}",
-                'body': f"Approved.{' ' + reason if reason else ''}\n\nThanks."
+            "approve": {"subject": f"Re: {subject}", "body": f"Approved.{' ' + reason if reason else ''}\n\nThanks."},
+            "decline": {
+                "subject": f"Re: {subject}",
+                "body": f"I'll have to pass on this.{' ' + reason if reason else ''}\n\nThanks for thinking of me.",
             },
-            'decline': {
-                'subject': f"Re: {subject}",
-                'body': f"I'll have to pass on this.{' ' + reason if reason else ''}\n\nThanks for thinking of me."
+            "acknowledge": {"subject": f"Re: {subject}", "body": "Got it. Thanks for the update."},
+            "need_info": {
+                "subject": f"Re: {subject}",
+                "body": "Thanks for reaching out. Could you provide a bit more context?\n\n"
+                f"{reason if reason else 'I want to make sure I understand the full picture before responding.'}",
             },
-            'acknowledge': {
-                'subject': f"Re: {subject}",
-                'body': "Got it. Thanks for the update."
+            "meeting_accepted": {
+                "subject": f"Re: {subject}",
+                "body": f"Works for me. I've added it to my calendar.{' ' + reason if reason else ''}",
             },
-            'need_info': {
-                'subject': f"Re: {subject}",
-                'body': "Thanks for reaching out. Could you provide a bit more context?\n\n"
-                       f"{reason if reason else 'I want to make sure I understand the full picture before responding.'}"
+            "meeting_declined": {
+                "subject": f"Re: {subject}",
+                "body": f"I'm not available at that time.{' ' + reason if reason else ''}\n\n"
+                "Let me know if you'd like to find another time.",
             },
-            'meeting_accepted': {
-                'subject': f"Re: {subject}",
-                'body': f"Works for me. I've added it to my calendar.{' ' + reason if reason else ''}"
-            },
-            'meeting_declined': {
-                'subject': f"Re: {subject}",
-                'body': f"I'm not available at that time.{' ' + reason if reason else ''}\n\n"
-                       "Let me know if you'd like to find another time."
-            },
-            'thanks': {
-                'subject': f"Re: {subject}",
-                'body': "Thank you!"
-            }
+            "thanks": {"subject": f"Re: {subject}", "body": "Thank you!"},
         }
 
-        return templates.get(response_type, {
-            'subject': f"Re: {subject}",
-            'body': "Thanks for your email. I'll get back to you soon."
-        })
+        return templates.get(
+            response_type, {"subject": f"Re: {subject}", "body": "Thanks for your email. I'll get back to you soon."}
+        )
 
-    def get_meeting_reschedule_template(self, original_time: str,
-                                       new_time_options: list) -> str:
+    def get_meeting_reschedule_template(self, original_time: str, new_time_options: list) -> str:
         """
         Generate meeting reschedule email.
 
@@ -182,8 +175,7 @@ class PromptTemplates:
 
         return body
 
-    def get_approval_template(self, approval_type: str, approved: bool,
-                             comments: str = "") -> str:
+    def get_approval_template(self, approval_type: str, approved: bool, comments: str = "") -> str:
         """
         Generate approval response.
 
@@ -210,8 +202,7 @@ class PromptTemplates:
 
         return body
 
-    def get_out_of_office_template(self, return_date: str,
-                                   urgent_contact: Optional[str] = None) -> str:
+    def get_out_of_office_template(self, return_date: str, urgent_contact: Optional[str] = None) -> str:
         """
         Generate out-of-office auto-reply.
 
@@ -232,8 +223,7 @@ class PromptTemplates:
 
         return body
 
-    def get_delegation_template(self, delegate_name: str, delegate_email: str,
-                               reason: str = "") -> str:
+    def get_delegation_template(self, delegate_name: str, delegate_email: str, reason: str = "") -> str:
         """
         Generate delegation email.
 

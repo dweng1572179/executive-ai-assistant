@@ -1168,11 +1168,52 @@ def draft_reply():
             if custom_instructions:
                 print(f"   Context notes: {custom_instructions}")
 
-        # Get calendar availability if requested
+        # CRITICAL: Auto-detect meeting requests and ALWAYS check calendar
+        # This prevents AI from inventing times without checking availability!
+        is_meeting_request = False
+        if drafter:
+            detected_intent = drafter.analyze_email_intent(email)
+            is_meeting_request = detected_intent == "meeting_request"
+
+            if is_meeting_request:
+                print(f"🗓️  Detected meeting request - forcing calendar check")
+                include_calendar = True  # Override user setting for safety
+
+        # Get calendar availability if meeting-related or explicitly requested
         availability = None
+        meeting_link = None
         if include_calendar and calendar and calendar.connected:
-            tomorrow = datetime.now() + timedelta(days=1)
-            availability = calendar.get_free_slots(tomorrow, duration_minutes=30)[:3]
+            try:
+                # Intelligently determine time range based on email content
+                tomorrow = datetime.now() + timedelta(days=1)
+                week_out = datetime.now() + timedelta(days=7)
+
+                # Get availability for next 7 days (not just tomorrow)
+                all_slots = []
+                current = tomorrow
+                while current < week_out:
+                    day_slots = calendar.get_free_slots(current, duration_minutes=30)
+                    all_slots.extend(day_slots)
+                    current += timedelta(days=1)
+
+                availability = all_slots[:10]  # Show top 10 slots
+
+                if availability:
+                    print(f"   Found {len(availability)} available time slots")
+
+                # Generate meeting link for confirmed meetings
+                # (Will be added to draft if AI accepts the meeting)
+                if is_meeting_request and calendar:
+                    meeting_link = calendar.create_meeting_link(
+                        title=f"Meeting: {email.get('subject', 'Discussion')}",
+                        duration_minutes=30
+                    )
+                    if meeting_link:
+                        print(f"   Generated meeting link: {meeting_link}")
+
+            except Exception as e:
+                print(f"   ⚠️  Calendar check failed: {e}")
+                availability = None
 
         # Generate draft using basic drafter with smart instructions + thread context
         draft = drafter.draft_reply(
@@ -1181,6 +1222,12 @@ def draft_reply():
             custom_instructions=custom_instructions,
             thread_history=thread_history,
         )
+
+        # CRITICAL: Add meeting link to draft if generated
+        if meeting_link and draft.get("body"):
+            # Append meeting link to draft body
+            draft["body"] = draft["body"].rstrip() + f"\n\nMeeting link: {meeting_link}"
+            draft["meeting_link"] = meeting_link
 
         draft["elite_mode"] = False  # Mark as basic mode
 
