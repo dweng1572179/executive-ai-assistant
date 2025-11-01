@@ -26,6 +26,7 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
   const [subject, setSubject] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isRefining, setIsRefining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aiContext, setAiContext] = useState<any>(null);
   const [confidence, setConfidence] = useState<number | null>(null);
@@ -146,6 +147,40 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       setError(err instanceof Error ? err.message : 'Failed to send email');
     } finally {
       setIsSending(false);
+    }
+  };
+
+  // REFINEMENT: Quick AI adjustments to drafts
+  const refineDraft = async (instruction: string) => {
+    if (!draft.trim()) return;
+
+    setIsRefining(true);
+    setError(null);
+
+    try {
+      const response = await fetch('http://localhost:5002/api/refine', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('jwt_token') || ''}`,
+        },
+        body: JSON.stringify({
+          draft,
+          instruction,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to refine draft');
+      }
+
+      const data = await response.json();
+      setDraft(data.refined_draft);
+    } catch (err) {
+      console.error('[ReplyModal] Refinement failed:', err);
+      setError(err instanceof Error ? err.message : 'Failed to refine draft');
+    } finally {
+      setIsRefining(false);
     }
   };
 
@@ -314,15 +349,59 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
                         </div>
                       </div>
                     ) : (
-                      <textarea
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        disabled={isSending}
-                        rows={14}
-                        placeholder="Type your reply here..."
-                        autoFocus
-                        className="w-full px-4 py-3 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50 resize-none"
-                      />
+                      <>
+                        <textarea
+                          value={draft}
+                          onChange={(e) => setDraft(e.target.value)}
+                          disabled={isSending || isRefining}
+                          rows={14}
+                          placeholder="Type your reply here..."
+                          autoFocus
+                          className="w-full px-4 py-3 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50 resize-none"
+                        />
+
+                        {/* Quick Refinement Buttons */}
+                        {draft && !isGenerating && (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button
+                              onClick={() => refineDraft('make it more formal and professional')}
+                              disabled={isRefining || isSending}
+                              className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-md text-xs font-medium transition-colors disabled:opacity-50 flex items-center gap-1"
+                            >
+                              {isRefining ? <Loader2 size={12} className="animate-spin" /> : '📝'}
+                              More Formal
+                            </button>
+                            <button
+                              onClick={() => refineDraft('make it shorter and more concise')}
+                              disabled={isRefining || isSending}
+                              className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-md text-xs font-medium transition-colors disabled:opacity-50 flex items-center gap-1"
+                            >
+                              {isRefining ? <Loader2 size={12} className="animate-spin" /> : '✂️'}
+                              Shorten
+                            </button>
+                            <button
+                              onClick={() => refineDraft('make it more friendly and casual')}
+                              disabled={isRefining || isSending}
+                              className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-md text-xs font-medium transition-colors disabled:opacity-50 flex items-center gap-1"
+                            >
+                              {isRefining ? <Loader2 size={12} className="animate-spin" /> : '😊'}
+                              More Casual
+                            </button>
+                            {(email.category?.toLowerCase().includes('meeting') ||
+                              email.subject?.toLowerCase().includes('meeting') ||
+                              email.subject?.toLowerCase().includes('schedule')) && (
+                              <button
+                                onClick={() => refineDraft('add my calendar availability for the next week')}
+                                disabled={isRefining || isSending}
+                                className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-md text-xs font-medium transition-colors disabled:opacity-50 flex items-center gap-1"
+                              >
+                                {isRefining ? <Loader2 size={12} className="animate-spin" /> : '📅'}
+                                Add Calendar
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -354,7 +433,7 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
                 <div className="bg-gray-50 dark:bg-gray-900/50 px-6 py-4 flex items-center justify-between border-t border-gray-200 dark:border-gray-700">
                   <button
                     onClick={generateDraft}
-                    disabled={isGenerating || isSending}
+                    disabled={isGenerating || isSending || isRefining}
                     className="text-sm text-gray-600 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors disabled:opacity-50 flex items-center gap-1"
                   >
                     <Sparkles size={14} />
@@ -364,16 +443,16 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
                   <div className="flex gap-2">
                     <button
                       onClick={handleClose}
-                      disabled={isSending}
+                      disabled={isSending || isRefining}
                       className="px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
                     >
                       Cancel
                     </button>
                     <motion.button
-                      whileHover={isSending ? {} : { scale: 1.02 }}
-                      whileTap={isSending ? {} : { scale: 0.98 }}
+                      whileHover={isSending || isRefining ? {} : { scale: 1.02 }}
+                      whileTap={isSending || isRefining ? {} : { scale: 0.98 }}
                       onClick={handleSend}
-                      disabled={isSending || isGenerating || !draft?.trim()}
+                      disabled={isSending || isGenerating || isRefining || !draft?.trim()}
                       className={cn(
                         'px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2',
                         'bg-primary-600 hover:bg-primary-700 hover:shadow-lg text-white',

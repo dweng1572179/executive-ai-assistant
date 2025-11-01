@@ -1301,6 +1301,48 @@ def draft_reply_stream():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/refine", methods=["POST"])
+@require_auth
+@validate_request(
+    {
+        "draft": {"type": "string", "required": True, "max_length": 10000},
+        "instruction": {"type": "string", "required": True, "max_length": 500, "sanitize": True},
+    }
+)
+def refine_draft():
+    """
+    Refine an existing draft based on user instruction.
+
+    Supports quick refinements like:
+    - "make it more formal"
+    - "make it shorter"
+    - "add calendar availability"
+    """
+    if not drafter:
+        return jsonify({"error": "AI Drafter not initialized"}), 500
+
+    try:
+        data = request.validated_json
+        draft = data.get("draft")
+        instruction = data.get("instruction")
+
+        print(f"🎨 Refining draft with instruction: {instruction}")
+
+        # Use ai_drafter's refine_draft method
+        refined = drafter.refine_draft(draft, instruction)
+
+        return jsonify({
+            "refined_draft": refined,
+            "instruction": instruction,
+        })
+
+    except Exception as e:
+        print(f"❌ Draft refinement error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route("/api/draft/quick", methods=["POST"])
 @require_auth
 def quick_response():
