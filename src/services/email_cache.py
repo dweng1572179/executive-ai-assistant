@@ -668,13 +668,22 @@ class EmailCache:
             True if email was removed, False if not found
         """
         with self._get_connection() as conn:
-            # Delete from emails table (CASCADE will handle related classifications/actions)
+            # CRITICAL: Delete child records first to avoid FOREIGN KEY constraint errors
+            # (Foreign keys don't have ON DELETE CASCADE configured)
+
+            # Delete from classifications table
+            conn.execute("DELETE FROM classifications WHERE email_id = ?", (email_id,))
+
+            # Delete from actions table
+            conn.execute("DELETE FROM actions WHERE email_id = ?", (email_id,))
+
+            # Now safe to delete from emails table
             cursor = conn.execute("DELETE FROM emails WHERE id = ?", (email_id,))
             conn.commit()
 
             removed = cursor.rowcount > 0
             if removed:
-                print(f"✅ EmailCache: Removed email {email_id} from cache")
+                print(f"✅ EmailCache: Removed email {email_id} from cache (+ related classifications/actions)")
             else:
                 print(f"⚠️  EmailCache: Email {email_id} not found in cache (may have already been removed)")
 
