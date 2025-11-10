@@ -523,9 +523,14 @@ class ProductionDraftGenerator:
             lines.append("")
             lines.append("I'll review this and provide approval as soon as possible.")
 
-        # If no specific intent matched, provide generic acknowledgment
+        # If no specific intent matched, provide EXECUTIVE-QUALITY acknowledgment
         if not any(intent in detected_intents for intent in ['rsvp_needed', 'scheduling', 'rescheduling', 'question', 'urgent', 'approval']):
-            lines.append("Thanks for reaching out. I'll review this and get back to you soon.")
+            # Reference metadata if available to show we're engaged
+            subject_keywords = [chip['value'] for chip in context['metadata_chips'] if chip['type'] == 'subject_keyword']
+            if subject_keywords and len(subject_keywords) > 0:
+                lines.append(f"Thanks for your note on {subject_keywords[0]}. I'll review the details and follow up shortly with next steps.")
+            else:
+                lines.append("Thanks for your note. I'll review the details and follow up shortly with next steps.")
 
         # Closing - ALWAYS append actual signature (FIX-20251102-signature-always)
         lines.append("")
