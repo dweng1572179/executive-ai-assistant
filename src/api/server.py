@@ -2504,25 +2504,125 @@ def chat():
 
         # Check if this is a disambiguation follow-up (user picked a person after seeing options)
         # If previous context had needs_disambiguation=True and message is just a name, treat as person query
+        # CRITICAL FIX: Also check if this was a DRAFT disambiguation - if so, continue as draft request
         is_disambiguation_followup = False
+        is_draft_disambiguation_followup = False
+        disambiguation_email = None
+
         if not person_query_match and session_id and chat_session_service:
             # Get last 2 messages from session to check for disambiguation context
             try:
                 recent_messages = chat_session_service.get_session_messages(session_id)
-                if len(recent_messages) >= 1:
+                if len(recent_messages) >= 2:
                     # Check if last assistant message mentioned disambiguation
                     last_msg = recent_messages[-1]
-                    if last_msg["role"] == "assistant" and "people named" in last_msg["content"].lower():
-                        # This looks like a follow-up to disambiguation
-                        # Treat the current message as a person name
-                        # Match simple name patterns like "ben fan", "john smith"
-                        simple_name_match = re.match(
-                            r"^([a-zA-Z]+(?:\s+[a-zA-Z]+){0,2})$", message.strip(), re.IGNORECASE
-                        )
-                        if simple_name_match:
-                            person_name = simple_name_match.group(1).strip()
-                            is_disambiguation_followup = True
-                            print(f"✅ Detected disambiguation follow-up for: '{person_name}'")
+
+                    # FIXED: Check for actual disambiguation patterns ("did you mean" or "which")
+                    has_disambiguation = (
+                        last_msg["role"] == "assistant" and
+                        ("did you mean" in last_msg["content"].lower() or
+                         "which" in last_msg["content"].lower() or
+                         "people named" in last_msg["content"].lower())
+                    )
+
+                    if has_disambiguation:
+                        # Check if the USER message before that was a draft request
+                        second_last_msg = recent_messages[-2]
+                        if second_last_msg["role"] == "user":
+                            user_msg_content = second_last_msg["content"].lower()
+                            was_draft_request = "email" in user_msg_content or "draft" in user_msg_content
+
+                            # Current message could be: "yea", "yes", "1", "benfan87@gmail.com", or a name
+                            current_lower = message.strip().lower()
+
+                            # Extract email from disambiguation message if user confirms
+                            # Support simple confirmations OR confirmations with content (e.g., "yea continue last convo")
+                            is_simple_confirmation = current_lower in ["yea", "yeah", "yes", "yep", "sure", "ok", "okay", "correct", "right"]
+                            is_number_selection = re.match(r"^\d+$", current_lower)
+                            is_email_direct = "@" in message
+                            is_name_direct = re.match(r"^([a-zA-Z]+(?:\s+[a-zA-Z]+){0,2})$", message.strip())
+
+                            # Also detect if message starts with confirmation but has additional content
+                            has_continuation_request = bool(re.search(r'\b(continue|reply.*to|respond.*to|follow.*up)', current_lower))
+                            starts_with_confirmation = any(current_lower.startswith(word) for word in ["yea", "yeah", "yes", "yep", "sure", "ok", "okay"])
+
+                            if was_draft_request and (
+                                is_simple_confirmation or
+                                is_number_selection or
+                                is_email_direct or
+                                is_name_direct or
+                                (starts_with_confirmation and has_continuation_request)  # "yea continue last convo"
+                            ):
+                                # Extract email address from last assistant message
+                                # Look for email pattern in parentheses or after name
+                                email_matches = re.findall(r'([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z]+)', last_msg["content"])
+                                if email_matches:
+                                    disambiguation_email = email_matches[0]  # Use first email if confirming with "yea"
+                                    is_draft_disambiguation_followup = True
+                                    is_draft_request = True  # Critical: Mark as draft request!
+                                    draft_recipient = disambiguation_email
+
+                                    # Check if user specified content (e.g., "yea continue last convo")
+                                    if has_continuation_request or starts_with_confirmation and len(message.strip()) > 5:
+                                        # Extract content after confirmation word
+                                        draft_content = re.sub(r'^(yea|yeah|yes|yep|sure|ok|okay)\s*,?\s*', '', message.strip(), flags=re.IGNORECASE)
+                                        if not draft_content or draft_content.lower() in ["yea", "yeah", "yes", "yep", "sure", "ok", "okay"]:
+                                            draft_content = None  # No meaningful content after confirmation
+                                        print(f"✅ DRAFT DISAMBIGUATION CONFIRMED with content: '{message}' → {disambiguation_email}")
+                                        print(f"   Content specified: '{draft_content}'")
+                                    else:
+                                        draft_content = None  # Will check for thread history
+                                        print(f"✅ DRAFT DISAMBIGUATION CONFIRMED: '{message}' → {disambiguation_email}")
+
+                                    print(f"   Restoring draft request mode after disambiguation")
+
+                                    # CRITICAL: Populate person_specific_emails so ProductionDraftGenerator has conversation history
+                                    # This is the same logic used in the initial draft detection
+                                    if email_cache_service:
+                                        try:
+                                            cached_emails = email_cache_service.get_unread_emails(limit=200)
+                                            # Filter for emails involving this specific recipient
+                                            recipient_emails = [
+                                                email for email in cached_emails
+                                                if disambiguation_email in email.get("from_email", "") or
+                                                   disambiguation_email in email.get("to_email", "")
+                                            ]
+                                            if recipient_emails:
+                                                # Transform to Gmail format
+                                                import json
+                                                person_specific_emails = []
+                                                for cached_email in recipient_emails:
+                                                    labels_str = cached_email.get("labels", "[]")
+                                                    try:
+                                                        labels_list = json.loads(labels_str) if isinstance(labels_str, str) else labels_str
+                                                    except:
+                                                        labels_list = []
+
+                                                    person_specific_emails.append({
+                                                        'id': cached_email.get('id', ''),
+                                                        'from': cached_email.get('from_email', ''),
+                                                        'to': cached_email.get('to_email', ''),
+                                                        'subject': cached_email.get('subject', ''),
+                                                        'snippet': cached_email.get('body', ''),
+                                                        'date': cached_email.get('date', ''),
+                                                        'labels': labels_list
+                                                    })
+
+                                                # Also set person_emails for compatibility with existing logic
+                                                person_emails = person_specific_emails
+                                                print(f"   ✅ Loaded {len(person_specific_emails)} emails for {disambiguation_email} (for draft context)")
+                                        except Exception as e:
+                                            print(f"   ⚠️ Failed to load email history: {e}")
+
+                            # Non-draft disambiguation follow-up (person query)
+                            if not is_draft_disambiguation_followup:
+                                simple_name_match = re.match(
+                                    r"^([a-zA-Z]+(?:\s+[a-zA-Z]+){0,2})$", message.strip(), re.IGNORECASE
+                                )
+                                if simple_name_match:
+                                    person_name = simple_name_match.group(1).strip()
+                                    is_disambiguation_followup = True
+                                    print(f"✅ Detected disambiguation follow-up for: '{person_name}'")
             except Exception as e:
                 print(f"⚠️ Error checking disambiguation context: {e}")
 
