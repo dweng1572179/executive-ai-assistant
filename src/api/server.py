@@ -542,6 +542,28 @@ def initialize_adapters() -> None:
 
     print("Initializing adapters...")
 
+    # OAuth Token Health Check - Proactive validation before adapter initialization
+    try:
+        from src.core.oauth_token_manager import OAuthTokenManager
+
+        token_manager = OAuthTokenManager(provider="google")
+        health_results = token_manager.validate_on_startup(
+            gmail_client_id=os.getenv("GMAIL_CLIENT_ID"),
+            gmail_client_secret=os.getenv("GMAIL_CLIENT_SECRET"),
+            gmail_refresh_token=os.getenv("GMAIL_REFRESH_TOKEN"),
+            calendar_client_id=os.getenv("GOOGLE_CALENDAR_CLIENT_ID"),
+            calendar_client_secret=os.getenv("GOOGLE_CALENDAR_CLIENT_SECRET"),
+            calendar_refresh_token=os.getenv("GOOGLE_CALENDAR_REFRESH_TOKEN")
+        )
+
+        # If tokens are unhealthy, still continue but warn
+        if not all(r.get('healthy', False) for r in health_results.values() if r.get('error') != 'NOT_CONFIGURED'):
+            print("\n⚠️  WARNING: Some OAuth tokens are unhealthy (see details above)")
+            print("    System will continue with degraded functionality\n")
+    except Exception as e:
+        print(f"⚠️  OAuth health check failed: {e}")
+        print("    Continuing with adapter initialization...\n")
+
     # Gmail
     gmail = GmailAdapter(
         client_id=os.getenv("GMAIL_CLIENT_ID"),
@@ -735,6 +757,65 @@ def health_check() -> Response:
             "feature_flags": FEATURE_FLAGS,  # G1 requirement
         }
     )
+
+
+@app.route("/api/oauth/health")
+def oauth_health_check() -> Response:
+    """
+    OAuth token health check endpoint.
+
+    Checks the validity of Gmail and Google Calendar OAuth tokens.
+    Returns detailed status and remediation steps if tokens are unhealthy.
+
+    Returns:
+        JSON response with OAuth token health information
+    """
+    from datetime import datetime
+
+    try:
+        from src.core.oauth_token_manager import OAuthTokenManager
+
+        token_manager = OAuthTokenManager(provider="google")
+
+        # Check Gmail tokens
+        gmail_healthy = False
+        gmail_status = {'error': 'NOT_CONFIGURED'}
+        if os.getenv("GMAIL_REFRESH_TOKEN"):
+            gmail_healthy, gmail_status = token_manager.check_token_health(
+                client_id=os.getenv("GMAIL_CLIENT_ID"),
+                client_secret=os.getenv("GMAIL_CLIENT_SECRET"),
+                refresh_token=os.getenv("GMAIL_REFRESH_TOKEN")
+            )
+
+        # Check Calendar tokens
+        calendar_healthy = False
+        calendar_status = {'error': 'NOT_CONFIGURED'}
+        if os.getenv("GOOGLE_CALENDAR_REFRESH_TOKEN"):
+            calendar_healthy, calendar_status = token_manager.check_token_health(
+                client_id=os.getenv("GOOGLE_CALENDAR_CLIENT_ID"),
+                client_secret=os.getenv("GOOGLE_CALENDAR_CLIENT_SECRET"),
+                refresh_token=os.getenv("GOOGLE_CALENDAR_REFRESH_TOKEN")
+            )
+
+        # Overall OAuth health
+        all_healthy = gmail_healthy and calendar_healthy
+        overall_status = "healthy" if all_healthy else "unhealthy"
+
+        return jsonify({
+            "status": overall_status,
+            "timestamp": datetime.now().isoformat(),
+            "gmail": gmail_status,
+            "calendar": calendar_status,
+            "documentation": "docs/OAUTH_PRODUCTION_SETUP.md",
+            "fix_command": "python3 scripts/get_google_tokens.py"
+        })
+
+    except Exception as e:
+        return jsonify({
+            "status": "error",
+            "timestamp": datetime.now().isoformat(),
+            "error": str(e)
+        }), 500
 
 
 # ============================================================================
