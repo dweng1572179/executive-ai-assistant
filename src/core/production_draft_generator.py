@@ -42,7 +42,7 @@ class ProductionDraftGenerator:
         # Returns validated EmailDraftBundle
     """
 
-    def __init__(self, gcal_wrapper, user_email: Optional[str] = None, user_preferences: Optional[UserPreferences] = None, email_adapter=None):
+    def __init__(self, gcal_wrapper, user_email: Optional[str] = None, user_preferences: Optional[UserPreferences] = None, email_adapter=None, email_cache_service=None):
         """
         Initialize production draft generator.
 
@@ -51,6 +51,7 @@ class ProductionDraftGenerator:
             user_email: User's email address for RSVP lookups
             user_preferences: UserPreferences instance (loads from file if not provided)
             email_adapter: GmailAdapter instance for fetching user name
+            email_cache_service: EmailCacheService for cross-metadata integration
         """
         self.intent_detector = IntentDetector()
         self.context_extractor = ThreadContextExtractor()
@@ -84,6 +85,31 @@ class ProductionDraftGenerator:
             except Exception as e:
                 print(f"Warning: Failed to initialize LLM composer: {e}")
                 self.llm_composer = None
+
+        # WORLD-CLASS UPGRADE: Initialize calendar intelligence and cross-metadata integration
+        try:
+            from src.core.calendar_intelligence_service import CalendarIntelligenceService
+            from src.core.cross_metadata_integrator import CrossMetadataIntegrator
+
+            # Wrap calendar adapter for intelligence service
+            calendar_adapter = gcal_wrapper if hasattr(gcal_wrapper, 'get_events') else None
+
+            self.calendar_intelligence = CalendarIntelligenceService(
+                calendar_adapter=calendar_adapter,
+                user_timezone=self.preferences.timezone
+            )
+
+            self.metadata_integrator = CrossMetadataIntegrator(
+                calendar_intelligence=self.calendar_intelligence,
+                email_cache_service=email_cache_service,
+                user_timezone=self.preferences.timezone
+            )
+
+            print("✓ World-class calendar intelligence and metadata integration enabled")
+        except Exception as e:
+            print(f"⚠️  World-class features unavailable: {e}")
+            self.calendar_intelligence = None
+            self.metadata_integrator = None
 
     def generate_draft(
         self,
@@ -245,14 +271,90 @@ class ProductionDraftGenerator:
         timezone: str,
         working_hours: tuple
     ) -> List[Dict]:
-        """Generate meeting time proposals and CREATE calendar events with Meet links."""
+        """
+        Generate meeting time proposals with WORLD-CLASS calendar intelligence.
+
+        UPGRADED: Uses CalendarIntelligenceService for smart time finding.
+        - Checks actual availability
+        - Scores times by quality (mid-morning/afternoon preferred)
+        - Returns REAL times with timezone
+        - Creates calendar events with Meet links
+        """
         # Debug logging to file
         with open('/tmp/meeting_proposals_debug.log', 'a') as f:
             f.write(f"\n{'='*70}\n")
-            f.write(f"_generate_meeting_proposals() CALLED\n")
+            f.write(f"_generate_meeting_proposals() CALLED (WORLD-CLASS MODE)\n")
             f.write(f"duration={duration_minutes}, num={num_proposals}\n")
             f.write(f"{'='*70}\n")
         try:
+            # WORLD-CLASS: Use calendar intelligence for smart time finding
+            if self.calendar_intelligence:
+                with open('/tmp/meeting_proposals_debug.log', 'a') as f:
+                    f.write(f"✨ Using CalendarIntelligenceService for optimal time finding\n")
+
+                # Find optimal times using calendar intelligence
+                sender_email = email.get('from_email') or email.get('from', '').split('<')[-1].strip('>')
+
+                optimal_times = self.calendar_intelligence.find_optimal_meeting_times(
+                    duration_minutes=duration_minutes,
+                    days_ahead=7,
+                    num_options=num_proposals,
+                    attendee_email=sender_email
+                )
+
+                with open('/tmp/meeting_proposals_debug.log', 'a') as f:
+                    f.write(f"✓ Found {len(optimal_times)} optimal times\n")
+                    for time_slot in optimal_times:
+                        f.write(f"  - {time_slot['formatted']} (score: {time_slot['score']})\n")
+
+                # Create calendar events for these optimal times
+                subject = email.get('subject', 'Meeting')
+                created_proposals = []
+
+                for time_slot in optimal_times:
+                    try:
+                        from datetime import datetime, timedelta
+                        slot_start = datetime.fromisoformat(time_slot['start'])
+                        slot_end = datetime.fromisoformat(time_slot['end'])
+
+                        # CREATE the calendar event with Meet link
+                        event = self.gcal.create_event(
+                            title=f"Meeting: {subject}",
+                            start=slot_start,
+                            end=slot_end,
+                            attendees=[sender_email] if sender_email else [],
+                            description=f"Meeting proposed via Executive AI Assistant (World-Class)\n\nScore: {time_slot['score']}\nReason: {time_slot['reason']}\n\nOriginal request: {email.get('snippet', '')[:200]}",
+                            add_meet_link=True
+                        )
+
+                        created_proposals.append({
+                            'time_slot': time_slot['start'],
+                            'duration_minutes': duration_minutes,
+                            'meet_link': event.get('hangoutLink') or event.get('conferenceData', {}).get('entryPoints', [{}])[0].get('uri'),
+                            'event_id': event.get('id'),
+                            'attendees': [sender_email] if sender_email else [],
+                            'formatted': time_slot['formatted'],
+                            'quality_score': time_slot['score'],
+                            'reason': time_slot['reason']
+                        })
+
+                        with open('/tmp/meeting_proposals_debug.log', 'a') as f:
+                            f.write(f"  ✓ Created event {event.get('id')} for {time_slot['formatted']}\n")
+
+                    except Exception as e:
+                        with open('/tmp/meeting_proposals_debug.log', 'a') as f:
+                            f.write(f"  ✗ Failed to create event: {e}\n")
+                        continue
+
+                if created_proposals:
+                    with open('/tmp/meeting_proposals_debug.log', 'a') as f:
+                        f.write(f"✨ WORLD-CLASS SUCCESS: Created {len(created_proposals)} optimal meeting proposals\n")
+                    return created_proposals
+
+            # FALLBACK: Original logic if world-class services unavailable
+            with open('/tmp/meeting_proposals_debug.log', 'a') as f:
+                f.write(f"⚠️  Falling back to original proposal logic\n")
+
             # FIX-20251102-accept-if-free: Check if counterpart proposed specific time(s)
             proposed_times = self._parse_proposed_times(email)
 
