@@ -2,17 +2,19 @@
  * Executive AI Dashboard - Chat-First Interface
  *
  * Three-column layout:
- * - Left: Priority Queue
+ * - Left: Calendar Widget (G8) + Priority Queue
  * - Center: Chat Console, Thread/Event Inspector
  * - Right: Suggestions
  */
 
 import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Moon, Sun, Zap } from 'lucide-react';
+import { Sparkles, Moon, Sun, Zap, CalendarPlus } from 'lucide-react';
 import ChatConsole from './ChatConsole';
 import PriorityQueue from './PriorityQueue';
 import SuggestionsPanel from './SuggestionsPanel';
+import CalendarWidget from './CalendarWidget';
+import ScheduleMeetingModal from './ScheduleMeetingModal';
 import { cn } from '../../utils/cn';
 import { useHoverInspector } from '../../hooks/useHoverInspector';
 import type { Email } from '../../services/types';
@@ -31,6 +33,7 @@ export default function Dashboard({ emails, theme, onToggleTheme }: DashboardPro
   const [hoveredEmail, setHoveredEmail] = useState<Email | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
   const [inspectorMode, setInspectorMode] = useState<'hover' | 'selected'>('hover');
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
 
   // Auto-updating inspector on hover
   const { handleEmailHover } = useHoverInspector({
@@ -91,6 +94,18 @@ export default function Dashboard({ emails, theme, onToggleTheme }: DashboardPro
         </div>
 
         <div className="relative flex items-center gap-4">
+          {/* Schedule Meeting Button (G9) */}
+          <motion.button
+            onClick={() => setShowScheduleModal(true)}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold shadow-md hover:shadow-lg transition-all flex items-center gap-2"
+            title="Schedule a new meeting"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            <span className="text-sm">Schedule Meeting</span>
+          </motion.button>
+
           {/* Authority Level Toggle */}
           <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border border-gray-200 dark:border-gray-700 shadow-sm">
             <span className="text-xs text-gray-600 dark:text-gray-400 font-medium">Authority:</span>
@@ -152,15 +167,30 @@ export default function Dashboard({ emails, theme, onToggleTheme }: DashboardPro
 
       {/* Three-Column Layout with smooth transitions */}
       <div className="flex-1 flex overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-950 dark:to-gray-900">
-        {/* Left Column: Priority Queue */}
+        {/* Left Column: Priority Queue - Hidden in overlay mode (narrow windows) */}
         <motion.div
           initial={{ x: -20, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ delay: 0.1 }}
-          className="w-80 border-r border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-gray-900/80 relative flex flex-col"
+          className="hidden lg:flex w-80 border-r border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-gray-900/80 relative flex-col"
         >
           <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
-            <div className="p-4">
+            <div className="p-4 pl-6 space-y-6">
+              {/* Calendar Widget (G8) */}
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-3">
+                  <motion.div
+                    animate={{ scale: [1, 1.1, 1] }}
+                    transition={{ duration: 2, repeat: Infinity }}
+                  >
+                    📅
+                  </motion.div>
+                  Upcoming Events
+                </h2>
+                <CalendarWidget days={3} maxEvents={5} />
+              </div>
+
+              {/* Priority Queue */}
               <PriorityQueue
                 emails={emails}
                 onSelectEmail={handleSelectEmail}
@@ -192,12 +222,12 @@ export default function Dashboard({ emails, theme, onToggleTheme }: DashboardPro
           {/* Inspector removed from bottom - now hover-only in email cards */}
         </motion.div>
 
-        {/* Right Column: AI Suggestions - Compact */}
+        {/* Right Column: AI Suggestions - Compact - Hidden in overlay mode (narrow windows) */}
         <motion.div
           initial={{ x: 20, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ delay: 0.3 }}
-          className="w-[320px] border-l border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-gray-900/80 flex flex-col"
+          className="hidden xl:flex w-[320px] border-l border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-gray-900/80 flex-col"
         >
           <div className="flex-1 overflow-hidden">
             <div className="p-3 h-full">
@@ -211,6 +241,16 @@ export default function Dashboard({ emails, theme, onToggleTheme }: DashboardPro
           </div>
         </motion.div>
       </div>
+
+      {/* Schedule Meeting Modal (G9) */}
+      <ScheduleMeetingModal
+        isOpen={showScheduleModal}
+        onClose={() => setShowScheduleModal(false)}
+        onSuccess={(eventId) => {
+          console.log('[Dashboard] Meeting created:', eventId);
+          setShowScheduleModal(false);
+        }}
+      />
     </div>
   );
 }

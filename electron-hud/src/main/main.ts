@@ -7,10 +7,10 @@ let overlayWindow: BrowserWindow | null = null;
 let ghostMode = false;
 let currentMode: 'hud' | 'dashboard' = 'dashboard'; // Dashboard is now default
 
-const HUD_WIDTH = 380;
+const HUD_WIDTH = 420;
 const HUD_HEIGHT = 600;
 const OVERLAY_BUTTON_SIZE = 80; // Collapsed state - just the button
-const OVERLAY_PANEL_WIDTH = 380; // Expanded state - panel width (narrow for YouTube viewing)
+const OVERLAY_PANEL_WIDTH = 420; // Expanded state - panel width (wider to prevent cutoff)
 const OVERLAY_PANEL_HEIGHT = 650; // Expanded state - panel height
 
 function createWindow() {
@@ -48,7 +48,8 @@ function createWindow() {
   // Load renderer
   if (process.env.NODE_ENV === 'development') {
     mainWindow.loadURL('http://localhost:5173');
-    mainWindow.webContents.openDevTools({ mode: 'detach' });
+    // REMOVED: Auto-open devtools (use Cmd+Shift+I or View menu to open manually)
+    // mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
@@ -179,6 +180,19 @@ function setupGlobalShortcuts() {
       } else {
         mainWindow.show();
         mainWindow.restore();
+      }
+    }
+  });
+
+  // Cmd+Shift+I: Toggle Developer Tools (only when you need them)
+  globalShortcut.register('CommandOrControl+Shift+I', () => {
+    if (mainWindow) {
+      if (mainWindow.webContents.isDevToolsOpened()) {
+        mainWindow.webContents.closeDevTools();
+        console.log('🔧 DevTools closed');
+      } else {
+        mainWindow.webContents.openDevTools({ mode: 'detach' });
+        console.log('🔧 DevTools opened');
       }
     }
   });
@@ -417,4 +431,5 @@ console.log('✅ Keyboard shortcuts:');
 console.log('   - Cmd+Shift+D: Toggle Dashboard visibility');
 console.log('   - Cmd+Shift+H: Toggle HUD mode (legacy)');
 console.log('   - Cmd+Shift+M: Minimize/restore window');
+console.log('   - Cmd+Shift+I: Toggle Developer Tools');
 console.log('   - Cmd+Q: Quit application');

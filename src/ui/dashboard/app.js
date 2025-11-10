@@ -76,9 +76,17 @@ function initializeWebSocket() {
 
     socket.on('email_archived', (data) => {
         console.log('Email archived:', data);
-        showNotification('Email archived', 'success');
-        closeEmailModal();
-        refreshEmails();
+        loadEmails();  // Immediate refresh
+    });
+
+    socket.on('email_deleted', (data) => {
+        console.log('Email deleted:', data);
+        loadEmails();  // Immediate refresh
+    });
+
+    socket.on('email_read', (data) => {
+        console.log('Email marked as read:', data);
+        loadEmails();  // Immediate refresh
     });
 }
 
@@ -130,6 +138,18 @@ function setupEventListeners() {
     document.getElementById('archiveBtn').addEventListener('click', () => {
         if (currentEmail) {
             archiveEmail(currentEmail.id);
+        }
+    });
+
+    document.getElementById('deleteBtn').addEventListener('click', () => {
+        if (currentEmail && confirm('Delete this email permanently?')) {
+            deleteEmail(currentEmail.id);
+        }
+    });
+
+    document.getElementById('markReadBtn').addEventListener('click', () => {
+        if (currentEmail) {
+            markAsRead(currentEmail.id);
         }
     });
 
@@ -436,28 +456,81 @@ async function archiveEmail(emailId) {
     try {
         // Optimistic update: close modal immediately for snappy UX
         closeEmailModal();
-        showNotification('Archiving...', 'info');
+        showNotification('Archiving and marking as read...', 'info');
 
         const response = await fetch(`${API_BASE}/api/email/${emailId}/archive`, {
-            method: 'POST'
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mark_read: true })
         });
 
         const data = await response.json();
 
         if (data.success) {
             showNotification('Email archived', 'success');
-            // Server already invalidated cache, so next loadEmails() will get fresh data
+            // Immediate refresh to show updated counts and remove from view
+            await loadEmails();
         } else {
             showNotification(data.error || 'Failed to archive', 'error');
-            // Reload to restore state
-            refreshEmails();
+            await loadEmails();
         }
 
     } catch (error) {
         console.error('Failed to archive email:', error);
         showNotification('Failed to archive email', 'error');
-        // Reload to restore state
-        refreshEmails();
+        await loadEmails();
+    }
+}
+
+async function deleteEmail(emailId) {
+    try {
+        closeEmailModal();
+        showNotification('Deleting...', 'info');
+
+        const response = await fetch(`${API_BASE}/api/email/${emailId}/delete`, {
+            method: 'POST'
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showNotification('Email deleted', 'success');
+            // Immediate refresh
+            await loadEmails();
+        } else {
+            showNotification(data.error || 'Failed to delete', 'error');
+            await loadEmails();
+        }
+
+    } catch (error) {
+        console.error('Failed to delete email:', error);
+        showNotification('Failed to delete email', 'error');
+        await loadEmails();
+    }
+}
+
+async function markAsRead(emailId) {
+    try {
+        showNotification('Marking as read...', 'info');
+
+        const response = await fetch(`${API_BASE}/api/email/${emailId}/read`, {
+            method: 'POST'
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showNotification('Marked as read', 'success');
+            closeEmailModal();
+            // Immediate refresh to update counts
+            await loadEmails();
+        } else {
+            showNotification(data.error || 'Failed to mark as read', 'error');
+        }
+
+    } catch (error) {
+        console.error('Failed to mark as read:', error);
+        showNotification('Failed to mark as read', 'error');
     }
 }
 
@@ -469,6 +542,16 @@ async function generateDraft(email) {
     showNotification('Generating AI draft...', 'info');
 
     try {
+        // Get knob values from UI (if they exist)
+        const knobs = {};
+        const formalityEl = document.getElementById('knobFormality');
+        const directnessEl = document.getElementById('knobDirectness');
+        const lengthEl = document.getElementById('knobLength');
+
+        if (formalityEl) knobs.formality = formalityEl.value;
+        if (directnessEl) knobs.directness = directnessEl.value;
+        if (lengthEl) knobs.length = lengthEl.value;
+
         const response = await fetch(`${API_BASE}/api/draft`, {
             method: 'POST',
             headers: {
@@ -476,7 +559,8 @@ async function generateDraft(email) {
             },
             body: JSON.stringify({
                 email: email,
-                include_calendar: true
+                include_calendar: true,
+                knobs: knobs
             })
         });
 
@@ -501,6 +585,15 @@ function showDraftModal(draft) {
     document.getElementById('draftConfidence').textContent = `${Math.round((draft.confidence || 0) * 100)}% Confidence`;
     document.getElementById('draftSubject').value = draft.subject || '';
     document.getElementById('draftBody').value = draft.body || '';
+
+    // Show/hide Gmail link button
+    const gmailBtn = document.getElementById('viewInGmailBtn');
+    if (draft.gmail_link) {
+        gmailBtn.href = draft.gmail_link;
+        gmailBtn.style.display = 'inline-block';
+    } else {
+        gmailBtn.style.display = 'none';
+    }
 
     document.getElementById('draftModal').style.display = 'block';
 }

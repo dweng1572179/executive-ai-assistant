@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, Fragment } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
 import { motion } from 'framer-motion';
-import { X, Send, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { X, Send, Loader2, Sparkles, AlertCircle, Calendar as CalendarIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { sendEmail, draftReply, DraftReplyResponse } from '../../hooks/useAPI';
 import { jwtAuth } from '../../services/auth/JWTAuthService';
+import MeetingEditor from './MeetingEditor';
 
 interface Email {
   id: string;
@@ -34,6 +35,10 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
   const [error, setError] = useState<string | null>(null);
   const [aiContext, setAiContext] = useState<any>(null);
   const [confidence, setConfidence] = useState<number | null>(null);
+  const [meetingProposals, setMeetingProposals] = useState<any[]>([]);
+  const [showMeetingEditor, setShowMeetingEditor] = useState(false);
+  const [meetingSlots, setMeetingSlots] = useState<any[]>([]);
+  const [isCreatingEvents, setIsCreatingEvents] = useState(false);
 
   // STREAMING AI: Generate draft with real-time feedback (<2s perceived latency)
   const generateDraft = useCallback(async () => {
@@ -120,6 +125,32 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       // Set high confidence for streaming (quality gates happen server-side)
       setConfidence(0.9);
 
+      // Fetch meeting proposals if scheduling email
+      if (includeCalendar) {
+        try {
+          const proposalsResponse = await fetch('http://localhost:5002/api/draft', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email,
+              include_calendar: true,
+            }),
+          });
+
+          if (proposalsResponse.ok) {
+            const data = await proposalsResponse.json();
+            if (data.meeting_proposals && data.meeting_proposals.length > 0) {
+              setMeetingProposals(data.meeting_proposals);
+            }
+          }
+        } catch (proposalsErr) {
+          console.error('[ReplyModal] Failed to fetch meeting proposals:', proposalsErr);
+        }
+      }
+
     } catch (err) {
       console.error('[ReplyModal] Streaming draft generation failed:', err);
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
@@ -140,6 +171,7 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       setError(null);
       setAiContext(null);
       setConfidence(null);
+      setMeetingProposals([]);
       // Don't auto-generate - let user click button to avoid 401 errors
     }
   }, [isOpen, email]);
@@ -167,7 +199,26 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       await sendEmail(recipientEmail, subject, draft, email.id);
 
       // Email sent successfully - now it's handled, remove from queue
-      console.log('[ReplyModal] Email sent successfully, marking as handled');
+      console.log('[ReplyModal] Email sent successfully, archiving to remove from priority queue');
+
+      // Explicitly archive the email to ensure it's removed from inbox/priority queue
+      try {
+        const response = await fetch(`http://localhost:5002/api/email/${email.id}/archive`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': jwtAuth.getAuthHeader() || '',
+          },
+        });
+
+        if (response.ok) {
+          console.log('[ReplyModal] Email archived successfully');
+        } else {
+          console.warn('[ReplyModal] Failed to archive email:', await response.text());
+        }
+      } catch (archiveErr) {
+        console.warn('[ReplyModal] Error archiving email (non-fatal):', archiveErr);
+      }
 
       onSuccess?.();
       onClose();
@@ -218,6 +269,141 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
     }
   };
 
+  // Create calendar events from custom meeting slots
+  const handleGenerateMeetingEvents = async (slots: any[]) => {
+    console.log('[ReplyModal] Starting to create calendar events for slots:', slots);
+    setIsCreatingEvents(true);
+    setError(null);
+
+    try {
+      if (!jwtAuth.isAuthenticated()) {
+        const authError = 'Please authenticate first';
+        console.error('[ReplyModal]', authError);
+        throw new Error(authError);
+      }
+
+      const token = jwtAuth.getToken();
+      console.log('[ReplyModal] Auth token obtained:', token ? 'YES' : 'NO');
+
+      // Create calendar events for each slot that doesn't have an event_id yet
+      const updatedSlots = [];
+
+      for (const slot of slots) {
+        // Skip slots that already have events created
+        if (slot.event_id) {
+          updatedSlots.push(slot);
+          continue;
+        }
+
+        // Convert date + time to ISO string
+        const dateTime = new Date(`${slot.date}T${slot.time}`);
+        const endTime = new Date(dateTime.getTime() + slot.duration * 60000);
+
+        // FIX: Better title fallback - use subject or sender name or generic title
+        const meetingTitle = email.subject
+          ? `Meeting: ${email.subject.replace(/^Re:\s*/i, '')}`
+          : email.from
+            ? `Meeting with ${email.from.split('<')[0].trim()}`
+            : `Meeting - ${dateTime.toLocaleDateString()}`;
+
+        try {
+          console.log('[ReplyModal] Creating event for slot:', slot, 'Title:', meetingTitle);
+
+          // Check for conflicts before creating the event
+          const conflictsResponse = await fetch(
+            `http://localhost:5002/api/calendar/conflicts?start=${dateTime.toISOString()}&end=${endTime.toISOString()}`,
+            {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+              },
+            }
+          );
+
+          if (conflictsResponse.ok) {
+            const conflictsData = await conflictsResponse.json();
+            if (conflictsData.has_conflicts) {
+              console.warn('[ReplyModal] Conflicts detected for slot:', slot, 'Conflicts:', conflictsData.conflicts);
+              setError(
+                `⚠️ Conflict detected: ${conflictsData.count} existing event(s) at ${dateTime.toLocaleString()}. Please choose a different time.`
+              );
+              updatedSlots.push(slot); // Keep the slot so user can edit it
+              continue; // Skip this slot
+            }
+          } else {
+            // Conflict check failed - continue anyway (fail-open)
+            console.warn('[ReplyModal] Conflict check failed, proceeding with event creation');
+          }
+
+          const requestBody = {
+            title: meetingTitle,
+            start: dateTime.toISOString(),
+            end: endTime.toISOString(),
+            attendees: [email.from_email || email.from],
+            description: `Meeting proposed via Executive AI Assistant\n\nOriginal email: ${email.subject || 'No subject'}`,
+            add_meet_link: true,
+          };
+
+          console.log('[ReplyModal] Request body:', JSON.stringify(requestBody, null, 2));
+
+          const response = await fetch('http://localhost:5002/api/calendar/event', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify(requestBody),
+          });
+
+          console.log('[ReplyModal] Response status:', response.status, response.statusText);
+
+          if (response.ok) {
+            const event = await response.json();
+            console.log('[ReplyModal] Event created successfully:', event);
+            updatedSlots.push({
+              ...slot,
+              meet_link: event.hangoutLink || event.conferenceData?.entryPoints?.[0]?.uri,
+              event_id: event.id,
+            });
+          } else {
+            // Keep the slot even if creation failed
+            const errorData = await response.json().catch(() => ({}));
+            console.error('[ReplyModal] Failed to create event for slot:', slot, 'Status:', response.status, 'Error:', errorData);
+            setError(`Failed to create event: ${errorData.error || response.statusText}`);
+            updatedSlots.push(slot);
+          }
+        } catch (err) {
+          // Keep the slot even if creation failed
+          console.error('[ReplyModal] Error creating event for slot:', slot, err);
+          setError(err instanceof Error ? err.message : 'Failed to create calendar events');
+          updatedSlots.push(slot);
+        }
+      }
+
+      // Update meeting slots with created events (preserve all slots)
+      setMeetingSlots(updatedSlots);
+      setMeetingProposals(updatedSlots);
+
+      // Update draft text to include meeting proposals (only newly created ones)
+      const newlyCreated = updatedSlots.filter(s => s.event_id && !meetingSlots.find(ms => ms.id === s.id)?.event_id);
+      if (newlyCreated.length > 0) {
+        let proposalText = '\n\nI have the following times available:\n';
+        newlyCreated.forEach((proposal, i) => {
+          const dt = new Date(`${proposal.date}T${proposal.time}`);
+          proposalText += `${i + 1}. ${dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} at ${dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} (${proposal.duration} min available)\n`;
+          if (proposal.meet_link) {
+            proposalText += `   Google Meet: ${proposal.meet_link}\n`;
+          }
+        });
+        setDraft(prev => prev + proposalText);
+      }
+    } catch (err) {
+      console.error('[ReplyModal] Failed to create calendar events:', err);
+      setError(err instanceof Error ? err.message : 'Failed to create calendar events');
+    } finally {
+      setIsCreatingEvents(false);
+    }
+  };
+
   const handleClose = () => {
     if (!isSending) {
       setDraft('');
@@ -225,6 +411,9 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
       setError(null);
       setAiContext(null);
       setConfidence(null);
+      setMeetingProposals([]);
+      setMeetingSlots([]);
+      setShowMeetingEditor(false);
       onClose();
     }
   };
@@ -433,11 +622,98 @@ export default function ReplyModal({ isOpen, onClose, email, onSuccess }: ReplyM
                                 Add Calendar
                               </button>
                             )}
+                            <button
+                              onClick={() => setShowMeetingEditor(!showMeetingEditor)}
+                              disabled={isRefining || isSending}
+                              className="px-3 py-1 bg-primary-600 hover:bg-primary-700 dark:bg-primary-700 dark:hover:bg-primary-600 text-white rounded-md text-xs font-medium transition-colors disabled:opacity-50 flex items-center gap-1"
+                            >
+                              <CalendarIcon size={12} />
+                              {showMeetingEditor ? 'Hide' : 'Schedule'} Meeting
+                            </button>
                           </div>
                         )}
                       </>
                     )}
                   </div>
+
+                  {/* Meeting Proposals with Meet Links */}
+                  {meetingProposals.length > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 rounded-lg border border-green-200 dark:border-green-800 p-4"
+                    >
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-green-600 dark:text-green-400 text-sm font-semibold">
+                          📅 Calendar Events Created with Meet Links
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {meetingProposals.map((proposal, idx) => {
+                          // Handle both formats: time_slot (from backend) or date+time (from MeetingEditor)
+                          const dateTime = proposal.time_slot
+                            ? new Date(proposal.time_slot)
+                            : new Date(`${proposal.date}T${proposal.time}`);
+
+                          const duration = proposal.duration_minutes || proposal.duration;
+
+                          return (
+                          <div key={idx} className="bg-white dark:bg-gray-800 rounded-md p-3 border border-green-200 dark:border-green-700">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex-1">
+                                <div className="text-sm font-medium text-gray-900 dark:text-white">
+                                  {dateTime.toLocaleString('en-US', {
+                                    weekday: 'long',
+                                    month: 'long',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  })}
+                                </div>
+                                <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                  {duration} minutes
+                                </div>
+                                {proposal.meet_link && (
+                                  <a
+                                    href={proposal.meet_link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 flex items-center gap-1 mt-2"
+                                  >
+                                    <span>🎥</span>
+                                    <span className="underline">Join Google Meet</span>
+                                  </a>
+                                )}
+                              </div>
+                              {proposal.event_id && (
+                                <span className="px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs rounded">
+                                  ✓ Created
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* Meeting Editor */}
+                  {showMeetingEditor && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="mt-4"
+                    >
+                      <MeetingEditor
+                        slots={meetingSlots}
+                        onChange={setMeetingSlots}
+                        onGenerate={handleGenerateMeetingEvents}
+                        isGenerating={isCreatingEvents}
+                      />
+                    </motion.div>
+                  )}
 
                   {/* Error Message with Retry */}
                   {error && (

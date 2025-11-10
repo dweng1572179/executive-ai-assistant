@@ -442,7 +442,8 @@ export default function NewOverlayPage() {
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="Type..."
                       disabled={isChatProcessing}
-                      className="w-full px-2 py-1.5 pr-9 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-[10px] focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
+                      className="w-full px-2 py-1.5 pr-9 rounded-lg border border-gray-600 bg-gray-900 text-white placeholder-gray-400 text-[10px] focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50"
+                      style={{ color: '#FFFFFF' }}
                     />
                     <button
                       type="submit"

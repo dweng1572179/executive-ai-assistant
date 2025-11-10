@@ -6,7 +6,6 @@ This is the main application entry point. It initializes the assistant,
 loads configuration, and starts the various services.
 """
 
-import os
 import sys
 from pathlib import Path
 

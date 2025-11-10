@@ -2,14 +2,24 @@
   "name": "executive-ai-assistant",
   "version": "0.1.0",
   "description": "An AI executive assistant that lives persistently on-screen, continuously screens inbox and notifications",
-  "main": "src/main.js",
   "scripts": {
-    "start": "node src/main.js",
-    "dev": "nodemon src/main.js",
-    "test": "jest",
-    "test:coverage": "jest --coverage",
+    "start": "./start-all.sh",
+    "stop": "./kill-all.sh",
+    "clean": "./cleanup.sh",
+    "check": "./check-env.sh",
+    "test": "jest --config=tests/config/jest.config.js",
+    "test:unit": "jest --config=tests/config/jest.config.js tests/unit",
+    "test:component": "jest --config=tests/config/jest.config.js tests/component",
+    "test:integration": "jest --config=tests/config/jest.config.js tests/integration",
+    "test:python": "cd tests/python_unit && python -m pytest",
+    "test:behavioral": "cd tests/behavioral && ./run_all_gates.sh",
+    "test:watch": "jest --config=tests/config/jest.config.js --watch",
+    "test:coverage": "jest --config=tests/config/jest.config.js --coverage",
+    "test:e2e": "cd electron-hud && playwright test",
+    "test:e2e:ui": "cd electron-hud && playwright test --ui",
+    "test:all": "npm run test:coverage && npm run test:python && npm run test:e2e",
     "lint": "eslint src/ tests/",
-    "format": "prettier --write \"src/**/*.js\" \"tests/**/*.js\""
+    "format": "prettier --write \"src/**/*.{js,py}\" \"tests/**/*.{js,py}\""
   },
   "keywords": [
     "ai",
@@ -22,18 +32,30 @@
   "author": "Darryl Weng",
   "license": "MIT",
   "dependencies": {
-    "dotenv": "^16.3.1",
-    "googleapis": "^128.0.0",
-    "openai": "^4.20.0",
     "@anthropic-ai/sdk": "^0.9.0",
-    "axios": "^1.6.2",
-    "express": "^4.18.2"
+    "axios": "^1.13.1",
+    "dotenv": "^16.3.1",
+    "express": "^4.21.2",
+    "googleapis": "^128.0.0",
+    "openai": "^4.20.0"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
+    "@playwright/test": "^1.56.1",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/jest": "^30.0.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
     "eslint": "^8.54.0",
+    "framer-motion": "^12.23.24",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^30.2.0",
+    "lucide-react": "^0.548.0",
+    "msw": "^2.11.6",
+    "nodemon": "^3.0.2",
     "prettier": "^3.1.0",
-    "nodemon": "^3.0.2"
+    "ts-jest": "^29.4.5"
   },
   "engines": {
     "node": ">=18.0.0",

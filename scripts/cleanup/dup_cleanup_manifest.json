@@ -1,0 +1,292 @@
+{
+  "manifest_version": "1.0",
+  "generated_at": "2025-11-02T11:30:00Z",
+  "project": "executive-ai-assistant",
+  "anti_chaos_directive": "Establish ONE canonical workflow per capability. Zero tolerance for duplicates.",
+
+  "capabilities": {
+    "drafting": {
+      "canonical": {
+        "path": "src/core/production_draft_generator.py",
+        "reason": "Phase 5 implementation. Integrates IntentDetector, ThreadContextExtractor, MeetingProposalEngine, LLMDraftComposer. Returns validated EmailDraftBundle with ≥3 metadata references. Priority 1 in API routing.",
+        "api_endpoints": [
+          "POST /api/draft (priority 1)",
+          "POST /api/draft-stream (priority 1)"
+        ],
+        "components_used": [
+          "src/core/intent_detector.py",
+          "src/core/thread_context_extractor.py",
+          "src/core/meeting_proposal_engine.py",
+          "src/core/llm_draft_composer.py",
+          "src/core/email_draft_bundle.py"
+        ],
+        "action": "KEEP"
+      },
+      "duplicates": [
+        {
+          "path": "src/core/ai_drafter.py",
+          "classification": "DUPLICATE",
+          "reason": "Original implementation (600+ lines). Parallel drafting logic with direct OpenAI calls. Used only as fallback when ProductionDraftGenerator fails. Violates single-source-of-truth mandate.",
+          "evidence": {
+            "file": "src/api/server.py",
+            "lines": "1075-1132",
+            "code_comment": "# Priority: ProductionDraftGenerator > EliteDrafter > AIDrafter",
+            "fallback_usage": "Catches exceptions from ProductionDraftGenerator and falls back to AIDrafter.draft()"
+          },
+          "action": "DELETE",
+          "replacement": "Remove fallback logic. ProductionDraftGenerator should handle all cases or fail gracefully.",
+          "migration_steps": [
+            "1. Remove AIDrafter import from src/api/server.py (line 47)",
+            "2. Remove AIDrafter initialization from initialize_adapters() (lines 546-554)",
+            "3. Remove fallback logic in draft_reply() endpoint (lines 1109-1128)",
+            "4. Remove fallback logic in draft_reply_stream() endpoint (lines 1176-1203)",
+            "5. Update error handling to return meaningful errors instead of falling back",
+            "6. Delete src/core/ai_drafter.py entirely",
+            "7. Run tests to verify ProductionDraftGenerator handles all cases"
+          ],
+          "risk_assessment": "MEDIUM - Fallback currently provides safety net. Must ensure ProductionDraftGenerator is robust before removal.",
+          "references": [
+            {"file": "src/api/server.py", "line": 47, "context": "import statement"},
+            {"file": "src/api/server.py", "line": 546, "context": "initialization"},
+            {"file": "src/api/server.py", "line": 1110, "context": "draft endpoint fallback"},
+            {"file": "src/api/server.py", "line": 1183, "context": "stream endpoint fallback"}
+          ]
+        },
+        {
+          "path": "src/core/elite_drafter/",
+          "classification": "SEPARATE_FEATURE_OR_DEAD_CODE",
+          "reason": "7-module system (orchestrator, style_analyzer, quality_gates, template_builder, semantic_retriever, contact_store, __init__). Has dedicated API endpoints (/api/elite-drafter/learn, /api/elite-drafter/status) but NOT used in main drafting chain (commented in priority but never called).",
+          "evidence": {
+            "file": "src/api/server.py",
+            "lines": "1075",
+            "code_comment": "Priority: ProductionDraftGenerator > EliteDrafter > AIDrafter",
+            "actual_usage": "EliteDrafter initialized but NEVER called in draft_reply() or draft_reply_stream(). Only standalone learning endpoints exist."
+          },
+          "modules": [
+            "src/core/elite_drafter/orchestrator.py",
+            "src/core/elite_drafter/style_analyzer.py",
+            "src/core/elite_drafter/quality_gates.py",
+            "src/core/elite_drafter/template_builder.py",
+            "src/core/elite_drafter/semantic_retriever.py",
+            "src/core/elite_drafter/contact_store.py",
+            "src/core/elite_drafter/__init__.py"
+          ],
+          "api_endpoints": [
+            "POST /api/elite-drafter/learn",
+            "GET /api/elite-drafter/status"
+          ],
+          "action": "DECIDE_THEN_ACT",
+          "options": [
+            {
+              "option": "INTEGRATE",
+              "description": "Integrate style learning into ProductionDraftGenerator",
+              "effort": "HIGH",
+              "pros": ["Unified system", "Style learning capability preserved"],
+              "cons": ["Complex integration", "May duplicate LLMDraftComposer features"]
+            },
+            {
+              "option": "ISOLATE",
+              "description": "Keep as separate opt-in style learning service",
+              "effort": "LOW",
+              "pros": ["No changes needed", "Separate concern"],
+              "cons": ["Not integrated with main flow", "Maintenance burden"]
+            },
+            {
+              "option": "DELETE",
+              "description": "Remove as experimental/abandoned feature",
+              "effort": "LOW",
+              "pros": ["Reduces codebase complexity", "Clear single path"],
+              "cons": ["Loses style learning capability"]
+            }
+          ],
+          "recommendation": "DELETE - Not integrated into main flow despite comment suggesting priority. Appears to be experimental feature that was never completed. If style learning is needed, integrate into LLMDraftComposer instead.",
+          "risk_assessment": "LOW - Not used in production flow. Only standalone learning endpoints would break.",
+          "references": [
+            {"file": "src/api/server.py", "line": 48, "context": "import statement"},
+            {"file": "src/api/server.py", "line": 558, "context": "initialization"},
+            {"file": "src/api/server.py", "line": 1275, "context": "learn endpoint"},
+            {"file": "src/api/server.py", "line": 1312, "context": "status endpoint"}
+          ]
+        }
+      ]
+    },
+
+    "scheduling": {
+      "canonical": {
+        "components": [
+          {
+            "path": "src/core/meeting_proposal_engine.py",
+            "role": "Generates meeting time proposals using GCal MCP",
+            "action": "KEEP"
+          },
+          {
+            "path": "src/core/calendar_action_executor.py",
+            "role": "Executes calendar actions (create event, RSVP)",
+            "action": "KEEP"
+          },
+          {
+            "path": "src/mcps/gcal_mcp_wrapper.py",
+            "role": "MCP adapter for Google Calendar",
+            "action": "KEEP"
+          },
+          {
+            "path": "src/adapters/calendar_adapter.py",
+            "role": "Abstraction layer (GoogleCalendarAdapter, MockCalendarAdapter)",
+            "action": "KEEP"
+          }
+        ],
+        "api_endpoints": [
+          "POST /api/calendar/event",
+          "GET /api/calendar/events",
+          "GET /api/calendar/free-slots",
+          "GET /api/calendar/conflicts"
+        ],
+        "verdict": "NO DUPLICATES - Proper layered architecture. Each component serves distinct purpose.",
+        "reason": "Multiple implementations are NOT duplicates. They represent proper software architecture layers: business logic (proposal engine), action execution (executor), MCP adapter (wrapper), abstraction interface (adapter base class)."
+      },
+      "duplicates": []
+    },
+
+    "rsvp": {
+      "canonical": {
+        "components": [
+          {
+            "path": "src/core/intent_detector.py",
+            "role": "Detects 'rsvp_needed' intent from email content",
+            "action": "KEEP"
+          },
+          {
+            "path": "src/core/calendar_action_executor.py",
+            "role": "Executes RSVP actions (accept/decline/tentative)",
+            "action": "KEEP"
+          },
+          {
+            "path": "src/core/production_draft_generator.py",
+            "role": "Generates RSVP confirmation drafts",
+            "methods": ["_extract_rsvp_details()", "_infer_rsvp_status()"],
+            "action": "KEEP"
+          },
+          {
+            "path": "src/utils/ics_parser.py",
+            "role": "Parses .ics calendar invite attachments",
+            "action": "KEEP"
+          }
+        ],
+        "verdict": "NO DUPLICATES - Distributed but coordinated functionality.",
+        "reason": "RSVP capability is properly distributed: intent detection, parsing, execution, and confirmation are separate concerns handled by appropriate modules."
+      },
+      "duplicates": []
+    },
+
+    "overlay_ui": {
+      "canonical": {
+        "path": "electron-hud/src/renderer/pages/NewOverlayPage.tsx",
+        "reason": "Active route in App.tsx (line 250). Used in production.",
+        "route": "/overlay",
+        "action": "KEEP (rename to OverlayPage.tsx after cleanup)"
+      },
+      "duplicates": [
+        {
+          "path": "electron-hud/src/renderer/pages/OverlayPage.tsx",
+          "classification": "DEAD_CODE",
+          "reason": "Imported in App.tsx (line 5) but NEVER used in routing. NewOverlayPage is the active implementation.",
+          "evidence": {
+            "file": "electron-hud/src/renderer/App.tsx",
+            "import_line": 5,
+            "route_line": 250,
+            "actual_route": "<Route path=\"/overlay\" element={<NewOverlayPage />} />"
+          },
+          "action": "DELETE",
+          "migration_steps": [
+            "1. Remove import from App.tsx (line 5)",
+            "2. Delete electron-hud/src/renderer/pages/OverlayPage.tsx",
+            "3. Rename NewOverlayPage.tsx to OverlayPage.tsx",
+            "4. Update import in App.tsx to use renamed file"
+          ],
+          "risk_assessment": "NONE - File is completely unused.",
+          "references": [
+            {"file": "electron-hud/src/renderer/App.tsx", "line": 5, "context": "unused import"}
+          ]
+        }
+      ]
+    },
+
+    "modal_components": {
+      "verdict": "NO DUPLICATES - Distinct purposes",
+      "components": [
+        {
+          "path": "electron-hud/src/renderer/components/Dashboard/EmailDraftModal.tsx",
+          "purpose": "Edit and send a pre-generated draft email with optional calendar invite",
+          "action": "KEEP"
+        },
+        {
+          "path": "electron-hud/src/renderer/components/ReplyModal/ReplyModal.tsx",
+          "purpose": "Generate AI draft reply to an email using /api/draft-stream",
+          "action": "KEEP"
+        },
+        {
+          "path": "electron-hud/src/renderer/components/EmailThread/EmailThreadModal.tsx",
+          "purpose": "Display full email thread (assumed - not inspected)",
+          "action": "KEEP"
+        },
+        {
+          "path": "electron-hud/src/renderer/components/Delegation/DelegationModal.tsx",
+          "purpose": "Delegation feature (assumed - not inspected)",
+          "action": "KEEP"
+        }
+      ],
+      "reason": "Each modal serves a distinct purpose: draft editing, AI reply generation, thread viewing, and delegation. Not duplicates."
+    }
+  },
+
+  "summary": {
+    "total_duplicates_found": 3,
+    "confirmed_deletions": 2,
+    "requires_decision": 1,
+    "duplicates_by_type": {
+      "backend": 2,
+      "frontend": 1
+    },
+    "deletion_list": [
+      "src/core/ai_drafter.py (DUPLICATE drafting logic)",
+      "electron-hud/src/renderer/pages/OverlayPage.tsx (DEAD CODE)"
+    ],
+    "decision_required": [
+      "src/core/elite_drafter/ (7 files) - INTEGRATE, ISOLATE, or DELETE"
+    ]
+  },
+
+  "build_enforcement": {
+    "description": "Add CI checks to prevent duplicate implementations from surviving",
+    "checks": [
+      {
+        "name": "grep_duplicate_drafters",
+        "command": "grep -r 'class.*Drafter' src/ --exclude-dir=elite_drafter | wc -l",
+        "expected": "1",
+        "fail_message": "Multiple Drafter classes found. Only ProductionDraftGenerator allowed."
+      },
+      {
+        "name": "grep_overlay_pages",
+        "command": "find electron-hud/src/renderer/pages -name '*Overlay*.tsx' | wc -l",
+        "expected": "1",
+        "fail_message": "Multiple Overlay page implementations found."
+      },
+      {
+        "name": "verify_no_fallback_drafting",
+        "command": "grep -n 'AIDrafter' src/api/server.py",
+        "expected_exit": "1",
+        "fail_message": "AIDrafter references found in server.py. Must use only ProductionDraftGenerator."
+      }
+    ]
+  },
+
+  "next_steps": [
+    "1. Review this manifest with team/stakeholders",
+    "2. Decide fate of elite_drafter/ (recommend DELETE)",
+    "3. Execute deletions for ai_drafter.py and OverlayPage.tsx",
+    "4. Update server.py to remove fallback logic",
+    "5. Add build-time duplicate detection checks",
+    "6. Run full test suite to verify no regressions",
+    "7. Proceed to implementing/verifying canonical workflows with read-after-write"
+  ]
+}

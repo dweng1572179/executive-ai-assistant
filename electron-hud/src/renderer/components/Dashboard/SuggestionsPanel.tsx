@@ -5,8 +5,11 @@ import type { Email } from '../../services/types';
 import type { AuthorityLevel } from './Dashboard';
 import { cn } from '../../utils/cn';
 import ReplyModal from '../ReplyModal/ReplyModal';
+import ScheduleMeetingModal from './ScheduleMeetingModal';
 import { ToastContext } from '../../App';
 import { generateStrategicSuggestions, type StrategicSuggestion } from '../../utils/strategicSuggestions';
+import BundleActionButtons from './BundleActionButtons';
+import { jwtAuth } from '../../services/auth/JWTAuthService';
 
 interface SuggestionsPanelProps {
   emails: Email[];
@@ -17,6 +20,11 @@ interface SuggestionsPanelProps {
 export default function SuggestionsPanel({ emails, onSelectEmail }: SuggestionsPanelProps) {
   const toast = useContext(ToastContext);
   const [replyEmail, setReplyEmail] = useState<any | null>(null);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [scheduleModalDefaults, setScheduleModalDefaults] = useState<{
+    attendees?: string[];
+    defaultDate?: Date;
+  }>({});
 
   // Generate strategic suggestions (not just email replies!)
   const strategicSuggestions = generateStrategicSuggestions(emails);
@@ -37,28 +45,71 @@ export default function SuggestionsPanel({ emails, onSelectEmail }: SuggestionsP
     );
   }
 
-  return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 mb-3">
-        <Zap className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-        <h3 className="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wide">
-          Strategic Actions
-        </h3>
-        <span className="text-xs text-gray-500 dark:text-gray-400">
-          ({strategicSuggestions.length})
-        </span>
-      </div>
+  // Generate demo bundle actions from high-priority emails (G10)
+  const bundleActions = emails.slice(0, 2).flatMap(email => {
+    const actions: any[] = [];
 
-      <div className="flex-1 space-y-2 overflow-hidden">
-        {strategicSuggestions.map((suggestion) => (
-          <StrategicSuggestionCard
-            key={suggestion.id}
-            suggestion={suggestion}
-            onSelectEmail={onSelectEmail}
-            setReplyEmail={setReplyEmail}
-            toast={toast}
+    // Add RSVP actions for calendar invitations
+    if (email.category === 'calendar_invitation') {
+      actions.push({
+        type: 'accept_rsvp',
+        description: `Accept: ${email.subject}`,
+        params: { email_id: email.id },
+      });
+    }
+
+    // Add follow-up for urgent emails
+    if (email.category === 'urgent') {
+      actions.push({
+        type: 'follow_up',
+        description: `Follow up: ${email.subject}`,
+        params: { email_id: email.id, days: 2 },
+      });
+    }
+
+    return actions;
+  });
+
+  return (
+    <div className="flex flex-col h-full overflow-y-auto space-y-4">
+      {/* Bundle Action Buttons (G10) */}
+      {bundleActions.length > 0 && (
+        <div className="px-1">
+          <BundleActionButtons
+            actions={bundleActions}
+            compact={true}
+            onActionComplete={(actionType, result) => {
+              console.log('[SuggestionsPanel] Action completed:', actionType, result);
+            }}
           />
-        ))}
+        </div>
+      )}
+
+      {/* Strategic Suggestions */}
+      <div>
+        <div className="flex items-center gap-2 mb-3 px-1">
+          <Zap className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+          <h3 className="text-xs font-semibold text-gray-900 dark:text-white uppercase tracking-wide">
+            Strategic Actions
+          </h3>
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            ({strategicSuggestions.length})
+          </span>
+        </div>
+
+        <div className="space-y-2 px-1">
+          {strategicSuggestions.map((suggestion) => (
+            <StrategicSuggestionCard
+              key={suggestion.id}
+              suggestion={suggestion}
+              onSelectEmail={onSelectEmail}
+              setReplyEmail={setReplyEmail}
+              setIsScheduleModalOpen={setIsScheduleModalOpen}
+              setScheduleModalDefaults={setScheduleModalDefaults}
+              toast={toast}
+            />
+          ))}
+        </div>
       </div>
 
       {/* Reply Modal */}
@@ -73,6 +124,22 @@ export default function SuggestionsPanel({ emails, onSelectEmail }: SuggestionsP
           }}
         />
       )}
+
+      {/* Schedule Meeting Modal */}
+      <ScheduleMeetingModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => {
+          setIsScheduleModalOpen(false);
+          setScheduleModalDefaults({});
+        }}
+        onSuccess={(eventId) => {
+          toast?.success('Meeting Scheduled!', 'Event has been added to your calendar');
+          setIsScheduleModalOpen(false);
+          setScheduleModalDefaults({});
+        }}
+        defaultDate={scheduleModalDefaults.defaultDate}
+        defaultAttendees={scheduleModalDefaults.attendees}
+      />
     </div>
   );
 }
@@ -81,11 +148,15 @@ function StrategicSuggestionCard({
   suggestion,
   onSelectEmail,
   setReplyEmail,
+  setIsScheduleModalOpen,
+  setScheduleModalDefaults,
   toast,
 }: {
   suggestion: StrategicSuggestion;
   onSelectEmail: (email: Email) => void;
   setReplyEmail: (email: any) => void;
+  setIsScheduleModalOpen: (isOpen: boolean) => void;
+  setScheduleModalDefaults: (defaults: { attendees?: string[]; defaultDate?: Date }) => void;
   toast: any;
 }) {
   const getIcon = () => {
@@ -120,9 +191,10 @@ function StrategicSuggestionCard({
     }
   };
 
-  const handleAction = () => {
+  const handleAction = async () => {
     // Handle different suggestion types
     if (suggestion.type === 'email-reply' && suggestion.relatedEmails?.[0]) {
+      // ✓ Email reply - open ReplyModal
       const email = suggestion.relatedEmails[0];
       const formattedEmail = {
         id: email.id,
@@ -135,16 +207,94 @@ function StrategicSuggestionCard({
       };
       setReplyEmail(formattedEmail);
       onSelectEmail(email);
-    } else if (suggestion.type === 'task-bundle') {
-      toast?.info('Task Bundle', `Starting batch workflow for ${suggestion.relatedEmails?.length} items...`);
     } else if (suggestion.type === 'meeting-schedule') {
-      toast?.info('Meeting', 'Opening calendar to schedule meeting...');
-    } else if (suggestion.type === 'follow-up') {
-      toast?.info('Follow-up', 'Preparing reminder email...');
+      // ✓ Meeting schedule - open ScheduleMeetingModal with pre-filled attendees
+      const attendees: string[] = [];
+
+      // Extract attendees from related emails
+      suggestion.relatedEmails?.forEach((email) => {
+        // Extract email from "Name <email@domain.com>" format
+        const match = email.from?.match(/<(.+?)>/);
+        if (match) {
+          attendees.push(match[1]);
+        } else if (email.from && email.from.includes('@')) {
+          attendees.push(email.from);
+        }
+      });
+
+      setScheduleModalDefaults({
+        attendees: attendees.length > 0 ? attendees : undefined,
+        defaultDate: undefined, // Use modal's default (next hour)
+      });
+      setIsScheduleModalOpen(true);
+    } else if (suggestion.type === 'follow-up' && suggestion.relatedEmails?.[0]) {
+      // ✓ Follow-up - open ReplyModal with reminder template
+      const email = suggestion.relatedEmails[0];
+      const formattedEmail = {
+        id: email.id,
+        from: email.to || email.from, // Send to the original recipient
+        subject: email.subject?.startsWith('Re:') ? email.subject : `Re: ${email.subject}`,
+        snippet: email.snippet || '',
+        timestamp: email.timestamp || new Date().toISOString(),
+        to: email.to || '',
+        thread_id: email.threadId || null,
+      };
+      setReplyEmail(formattedEmail);
+      onSelectEmail(email);
+      toast?.info('Follow-up', 'Draft a reminder for this conversation');
     } else if (suggestion.type === 'calendar-block') {
-      toast?.info('Calendar', 'Adding focus time block...');
+      // ✓ Calendar block - create focus time via API
+      await createFocusTimeBlock();
+    } else if (suggestion.type === 'task-bundle') {
+      // ✓ Task bundle - show bundled emails for batch processing
+      toast?.info('Task Bundle', `Opening ${suggestion.relatedEmails?.length} related items...`);
+      // Select first email to show context
+      if (suggestion.relatedEmails?.[0]) {
+        onSelectEmail(suggestion.relatedEmails[0]);
+      }
     } else {
       toast?.info('Action', `Executing: ${suggestion.actionLabel}`);
+    }
+  };
+
+  const createFocusTimeBlock = async () => {
+    try {
+      const authHeader = jwtAuth.getAuthHeader();
+      if (!authHeader) {
+        throw new Error('Not authenticated');
+      }
+
+      // Create 2-hour focus block tomorrow at 9 AM
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      tomorrow.setHours(9, 0, 0, 0);
+
+      const end = new Date(tomorrow);
+      end.setHours(11, 0, 0, 0);
+
+      const response = await fetch('http://localhost:5002/api/calendar/event', {
+        method: 'POST',
+        headers: {
+          'Authorization': authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: 'Focus Time 🎯',
+          start: tomorrow.toISOString(),
+          end: end.toISOString(),
+          description: 'Dedicated time for deep work - no meetings',
+          attendees: [],
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create focus block');
+      }
+
+      toast?.success('Focus Time Added!', '2-hour block scheduled for tomorrow at 9 AM');
+    } catch (err) {
+      console.error('[StrategicActions] Error creating focus block:', err);
+      toast?.error('Failed', 'Could not create calendar block');
     }
   };
 

@@ -5,8 +5,7 @@ Implements the business logic for determining what's urgent, what to notify,
 and how to categorize incoming items.
 """
 
-from typing import Dict, List
-from datetime import datetime, timedelta
+from typing import Dict
 
 
 class RulesEngine:
@@ -18,7 +17,7 @@ class RulesEngine:
         "approval": "Approval Needed",
         "fyi": "FYI",
         "later": "Later",
-        "spam": "Spam/Trash"
+        "spam": "Spam/Trash",
     }
 
     def __init__(self, config: Dict):
@@ -69,7 +68,7 @@ class RulesEngine:
         # High priority sender only if no other specific category matched
         # This is now last in priority chain
         sender = email.get("from", "")
-        sender_domain = sender.split("@")[-1] if "@" in sender else ""
+        sender.split("@")[-1] if "@" in sender else ""
 
         # Only mark as urgent from high-priority domain if subject suggests importance
         if any(domain in sender for domain in self.high_priority_domains):
@@ -146,7 +145,7 @@ if __name__ == "__main__":
         "urgent_deadline_threshold": 60,
         "high_priority_domains": ["company.com"],
         "trusted_contacts": ["ceo@company.com"],
-        "notify_for": ["urgent", "time_sensitive", "approval"]
+        "notify_for": ["urgent", "time_sensitive", "approval"],
     }
 
     engine = RulesEngine(config)
@@ -155,7 +154,7 @@ if __name__ == "__main__":
     test_email = {
         "from": "ceo@company.com",
         "subject": "Urgent: Board meeting moved",
-        "body": "Can we reschedule our 4:00 PM meeting to 4:30 PM today?"
+        "body": "Can we reschedule our 4:00 PM meeting to 4:30 PM today?",
     }
 
     category = engine.categorize_email(test_email)

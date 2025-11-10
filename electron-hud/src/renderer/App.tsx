@@ -2,7 +2,7 @@ import React, { useState, useEffect, createContext } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import Dashboard from './components/Dashboard/Dashboard';
-import OverlayPage from './pages/OverlayPage';
+// REMOVED: import OverlayPage from './pages/OverlayPage'; (DEAD CODE - replaced by NewOverlayPage)
 import NewOverlayPage from './pages/NewOverlayPage';
 import { ToastContainer } from './components/Toast/Toast';
 import { EmailProvider, useEmails } from './contexts/EmailContext';

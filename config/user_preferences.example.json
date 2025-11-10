@@ -1,0 +1,14 @@
+{
+  "user_email": "your.email@company.com",
+  "timezone": "America/Los_Angeles",
+  "working_hours": [9, 17],
+  "default_meeting_duration": 30,
+  "num_proposals": 3,
+  "email_signature": "Best regards,\nJohn Doe\nSenior Executive\nAcme Corporation",
+  "tone": "professional",
+  "auto_include_availability": true,
+  "default_rsvp_status": "tentative",
+  "require_approval_for_accepts": false,
+  "llm_model": "gpt-4o-mini",
+  "max_draft_tokens": 300
+}

@@ -31,7 +31,14 @@ class PromptTemplates:
             "❌ NEVER commit to meetings without calendar availability being provided\n"
             "❌ If asked to meet but NO availability shown, say 'What time works best for you?'\n"
             "✅ ONLY suggest specific times if 'Available times:' section is provided below\n"
-            "✅ If meeting link is provided, include it in your response\n"
+            "✅ If meeting link is provided, ALWAYS include it in your response\n"
+            "✅ If Calendly link provided, encourage them to book directly\n"
+            "✅ If Google Meet link provided, include it when proposing a specific time\n"
+            "\n\n"
+            "MEETING INTENTS:\n"
+            "- Meeting Request: They want to schedule → Provide times OR Calendly link\n"
+            "- RSVP: They invited you → Accept/Decline clearly with reason\n"
+            "- Reschedule: They need to change time → Provide new times OR Calendly link\n"
             "\n"
             "Format as: SUBJECT: [subject]\\n\\nBODY: [your reply]"
         )
@@ -93,8 +100,29 @@ class PromptTemplates:
         # Add context-specific notes (keep minimal)
         context_notes = []
 
+        # Handle different meeting intents
         if intent == "meeting_request" and availability:
             context_notes.append("Available times:")
+            for i, slot in enumerate(availability[:3], 1):
+                start = slot["start"].strftime("%A, %B %d at %I:%M %p")
+                duration = slot.get("duration_minutes", 30)
+                context_notes.append(f"  • {start} ({duration} min)")
+
+        elif intent == "meeting_rsvp":
+            # Check if meeting details were parsed from ICS
+            meeting_details = context.get("meeting_details", {})
+            if meeting_details:
+                context_notes.append(f"Meeting Invitation:")
+                context_notes.append(f"  • Title: {meeting_details.get('title', 'N/A')}")
+                if meeting_details.get('start'):
+                    start_time = meeting_details['start'].strftime("%A, %B %d at %I:%M %p")
+                    context_notes.append(f"  • Time: {start_time}")
+                if meeting_details.get('location'):
+                    context_notes.append(f"  • Location: {meeting_details.get('location')}")
+                context_notes.append(f"  • Respond with: Accept, Decline, or Tentative")
+
+        elif intent == "meeting_reschedule" and availability:
+            context_notes.append("New available times:")
             for i, slot in enumerate(availability[:3], 1):
                 start = slot["start"].strftime("%A, %B %d at %I:%M %p")
                 duration = slot.get("duration_minutes", 30)

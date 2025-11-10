@@ -17,6 +17,7 @@ import {
   Eye,
   Loader2,
   Clock,
+  Receipt,
 } from 'lucide-react';
 import { ToastContext } from '../../App';
 import { cn } from '../../utils/cn';
@@ -24,6 +25,9 @@ import type { Email } from '../../services/types';
 import type { AuthorityLevel } from './Dashboard';
 import EmailDraftModal from './EmailDraftModal';
 import ChatHistoryPanel from './ChatHistoryPanel';
+import MCPReceiptsPanel from './MCPReceiptsPanel';
+import EntityResolutionModal from './EntityResolutionModal';
+import QuickScheduleModal from './QuickScheduleModal';
 import { jwtAuth } from '../../services/auth/JWTAuthService';
 
 // Helper function to get auth headers
@@ -46,6 +50,15 @@ interface ChatMessage {
   actionPreview?: ActionPreview;
   executionResult?: ExecutionResult;
   draftedReplies?: DraftedReply[];
+  // MANDATE REQUIREMENT: Metadata evidence
+  mode?: string;
+  used_metadata?: Array<{type: string; [key: string]: any}>;
+  detected_intents?: string[];
+  entities_resolved?: {
+    people?: Array<{query: string; resolved_name: string; resolved_email: string}>;
+    topics?: string[];
+    items?: string[];
+  };
 }
 
 interface DraftedReply {
@@ -147,12 +160,25 @@ export default function ChatConsole({
   const [isProcessing, setIsProcessing] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [showReceipts, setShowReceipts] = useState(false);
   // Full context always enabled - no toggles (ULTIMATE_UX_VISION.md)
   const activeContexts = ['gmail', 'calendar', 'docs', 'tasks'];
   const [draftModal, setDraftModal] = useState<{
     recipient: string;
     subject: string;
     body: string;
+  } | null>(null);
+  const [entityResolution, setEntityResolution] = useState<{
+    isOpen: boolean;
+    query: string;
+    candidates: any[];
+    type: 'disambiguation' | 'no_match';
+    onResolve: (email: string) => void;
+  } | null>(null);
+  const [quickSchedule, setQuickSchedule] = useState<{
+    isOpen: boolean;
+    originalText: string;
+    parsedSchedule: any;
   } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -247,6 +273,151 @@ export default function ChatConsole({
     setSessionId(loadedSessionId);
   }, []);
 
+  // Entity Resolution Helper (G6)
+  const resolvePersonEntity = async (query: string): Promise<string | null> => {
+    try {
+      const response = await fetch('http://localhost:5002/api/entity-resolution', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          query: query,
+          context_thread_id: sessionId,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Entity resolution failed');
+      }
+
+      const data = await response.json();
+
+      // Handle exact match - return email immediately
+      if (data.type === 'exact_match' && data.match) {
+        console.log('[ChatConsole] Entity resolved:', data.match.email);
+        return data.match.email;
+      }
+
+      // Handle disambiguation required - show modal and wait for user selection
+      if (data.type === 'disambiguation_required') {
+        return new Promise((resolve) => {
+          setEntityResolution({
+            isOpen: true,
+            query: query,
+            candidates: data.candidates || [],
+            type: 'disambiguation',
+            onResolve: (email: string) => {
+              setEntityResolution(null);
+              resolve(email);
+            },
+          });
+        });
+      }
+
+      // Handle no match - show modal for manual entry
+      if (data.type === 'no_match') {
+        return new Promise((resolve) => {
+          setEntityResolution({
+            isOpen: true,
+            query: query,
+            candidates: [],
+            type: 'no_match',
+            onResolve: (email: string) => {
+              setEntityResolution(null);
+              resolve(email);
+            },
+          });
+        });
+      }
+
+      return null;
+    } catch (error) {
+      console.error('[ChatConsole] Entity resolution error:', error);
+      toast?.error('Entity Resolution Failed', 'Could not resolve person name');
+      return null;
+    }
+  };
+
+  // Zero-Prompt Scheduling Helper (G6)
+  const parseQuickSchedule = async (text: string): Promise<boolean> => {
+    try {
+      const response = await fetch('http://localhost:5002/api/chat/schedule-quick', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          text: text,
+          context_thread_id: sessionId,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        console.log('[ChatConsole] Schedule parsing failed:', errorData);
+        return false; // Not a scheduling request
+      }
+
+      const data = await response.json();
+
+      // Check if backend successfully parsed scheduling intent
+      if (data.success && data.schedule) {
+        console.log('[ChatConsole] Schedule parsed:', data.schedule);
+
+        // Show confirmation modal
+        setQuickSchedule({
+          isOpen: true,
+          originalText: text,
+          parsedSchedule: data.schedule,
+        });
+
+        return true; // Successfully parsed as scheduling request
+      }
+
+      return false; // Not a scheduling request or failed to parse
+    } catch (error) {
+      console.error('[ChatConsole] Quick schedule parsing error:', error);
+      return false;
+    }
+  };
+
+  // Handle confirmed quick schedule
+  const handleQuickScheduleConfirm = async (scheduleDetails: any) => {
+    try {
+      toast?.info('Creating meeting...', scheduleDetails.title);
+
+      const response = await fetch('http://localhost:5002/api/calendar/event', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(scheduleDetails),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create calendar event');
+      }
+
+      const data = await response.json();
+
+      toast?.success('Meeting Scheduled!', `${scheduleDetails.title} has been added to your calendar`);
+
+      // Show Meet link if available
+      if (data.meet_link) {
+        console.log('[ChatConsole] Google Meet link:', data.meet_link);
+      }
+
+      // Add success message to chat
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now().toString(),
+          role: 'assistant',
+          content: `✅ Meeting scheduled: ${scheduleDetails.title}\n📅 ${new Date(scheduleDetails.start).toLocaleString()}${data.meet_link ? `\n🎥 Google Meet: ${data.meet_link}` : ''}`,
+          timestamp: new Date(),
+        },
+      ]);
+    } catch (error) {
+      console.error('[ChatConsole] Quick schedule creation error:', error);
+      toast?.error('Scheduling Failed', error instanceof Error ? error.message : 'Could not create meeting');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     console.log('[ChatConsole] handleSubmit called, input:', input);
@@ -332,6 +503,11 @@ export default function ChatConsole({
         content: data.response || 'I understand. Let me help you with that.',
         timestamp: new Date(),
         actionPreview: hasAction ? extractActionPreview(data, authorityLevel) : undefined,
+        // MANDATE REQUIREMENT: Include metadata evidence
+        mode: data.mode,
+        used_metadata: data.used_metadata,
+        detected_intents: data.detected_intents,
+        entities_resolved: data.entities_resolved,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
@@ -666,9 +842,11 @@ Write only the email body.`;
   // Per ULTIMATE_UX_VISION.md: "No context toggles - intelligence layer handles everything"
 
   return (
-    <div className="h-full flex flex-col bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-950">
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 scrollbar-thin">
+    <div className="h-full flex bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-950">
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col">
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 scrollbar-thin">
 
         <AnimatePresence initial={false}>
           {messages.map((message) => (
@@ -727,10 +905,23 @@ Write only the email body.`;
             }}
             onKeyDown={handleKeyDown}
             placeholder="Ask, decide, or delegate… (e.g., 'Email john@company.com about tomorrow's meeting' or 'What should I prioritize?')"
-            className="w-full px-4 py-3 pr-24 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none transition-all duration-200 focus:shadow-lg"
+            className="w-full px-4 py-3 pr-36 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none transition-all duration-200 focus:shadow-lg"
             rows={3}
             disabled={isProcessing}
           />
+          <button
+            type="button"
+            onClick={() => setShowReceipts(!showReceipts)}
+            className={cn(
+              "absolute bottom-3 right-28 p-2 rounded-xl transition-all duration-200 hover:scale-105 active:scale-95",
+              showReceipts
+                ? "bg-primary-600 text-white"
+                : "bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600"
+            )}
+            title="View recent operations"
+          >
+            <Receipt className="w-5 h-5" />
+          </button>
           <button
             type="button"
             onClick={() => setIsHistoryOpen(true)}
@@ -760,26 +951,76 @@ Write only the email body.`;
           <Sparkles className="w-3 h-3 text-primary-500" />
           <span><span className="font-medium">Enter</span> to send, <span className="font-medium">Shift+Enter</span> for new line</span>
         </div>
+        </div>
+
+        {/* Email Draft Modal */}
+        {draftModal && (
+          <EmailDraftModal
+            isOpen={!!draftModal}
+            onClose={() => setDraftModal(null)}
+            recipient={draftModal.recipient}
+            subject={draftModal.subject}
+            body={draftModal.body}
+            onSend={handleSendEmail}
+          />
+        )}
+
+        {/* Chat History Panel */}
+        <ChatHistoryPanel
+          isOpen={isHistoryOpen}
+          onClose={() => setIsHistoryOpen(false)}
+          onLoadSession={handleLoadSession}
+        />
+
+        {/* Entity Resolution Modal (G6) */}
+        {entityResolution && (
+          <EntityResolutionModal
+            isOpen={entityResolution.isOpen}
+            onClose={() => setEntityResolution(null)}
+            query={entityResolution.query}
+            candidates={entityResolution.candidates}
+            type={entityResolution.type}
+            onSelect={entityResolution.onResolve}
+          />
+        )}
+
+        {/* Quick Schedule Modal (G6) */}
+        {quickSchedule && (
+          <QuickScheduleModal
+            isOpen={quickSchedule.isOpen}
+            onClose={() => setQuickSchedule(null)}
+            originalText={quickSchedule.originalText}
+            parsedSchedule={quickSchedule.parsedSchedule}
+            onConfirm={handleQuickScheduleConfirm}
+          />
+        )}
       </div>
 
-      {/* Email Draft Modal */}
-      {draftModal && (
-        <EmailDraftModal
-          isOpen={!!draftModal}
-          onClose={() => setDraftModal(null)}
-          recipient={draftModal.recipient}
-          subject={draftModal.subject}
-          body={draftModal.body}
-          onSend={handleSendEmail}
-        />
-      )}
-
-      {/* Chat History Panel */}
-      <ChatHistoryPanel
-        isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
-        onLoadSession={handleLoadSession}
-      />
+      {/* MCP Receipts Sidebar (G6) */}
+      <AnimatePresence>
+        {showReceipts && (
+          <motion.div
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 320, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            className="border-l border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 overflow-y-auto"
+          >
+            <div className="sticky top-0 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 p-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
+                Recent Operations
+              </h2>
+              <button
+                onClick={() => setShowReceipts(false)}
+                className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+              >
+                ×
+              </button>
+            </div>
+            <MCPReceiptsPanel limit={10} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -825,6 +1066,47 @@ function MessageBubble({
             </div>
           )}
           <p className="text-sm whitespace-pre-wrap leading-relaxed">{message.content}</p>
+
+        {/* MANDATE REQUIREMENT: "Why this?" / "Based on" Metadata Evidence Panel */}
+        {!isUser && !isSystem && message.used_metadata && message.used_metadata.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            className="mt-3 p-3 rounded-lg bg-blue-50/50 dark:bg-blue-900/10 border border-blue-200/50 dark:border-blue-800/50"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <Sparkles className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+              <span className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+                Based on {message.used_metadata.length} data source{message.used_metadata.length > 1 ? 's' : ''}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {message.used_metadata.slice(0, 5).map((meta, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-blue-200 dark:border-blue-700 text-xs text-gray-700 dark:text-gray-300"
+                  title={JSON.stringify(meta, null, 2)}
+                >
+                  {meta.type === 'person_emails' && `${meta.count} emails with ${meta.person}`}
+                  {meta.type === 'email_cache' && `${meta.urgent_count} urgent emails`}
+                  {meta.type === 'calendar_events' && `${meta.count} calendar events`}
+                  {!['person_emails', 'email_cache', 'calendar_events'].includes(meta.type) && meta.type}
+                </span>
+              ))}
+            </div>
+            {message.entities_resolved?.people && message.entities_resolved.people.length > 0 && (
+              <div className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                <span className="font-medium">Resolved: </span>
+                {message.entities_resolved.people.map((p, idx) => (
+                  <span key={idx}>
+                    {p.resolved_name} ({p.resolved_email})
+                    {idx < message.entities_resolved!.people!.length - 1 && ', '}
+                  </span>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
 
         {/* Action Preview */}
         {message.actionPreview && !message.executionResult && (

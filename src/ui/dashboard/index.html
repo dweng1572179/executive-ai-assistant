@@ -112,8 +112,9 @@
                 <div class="email-body" id="modalBody"></div>
                 <div class="email-actions">
                     <button class="btn btn-primary" id="draftReplyBtn">✍️ Draft Reply</button>
+                    <button class="btn btn-secondary" id="markReadBtn">✓ Mark Read</button>
                     <button class="btn btn-secondary" id="archiveBtn">📁 Archive</button>
-                    <button class="btn btn-secondary" id="labelBtn">🏷️ Label</button>
+                    <button class="btn btn-secondary" id="deleteBtn" style="background-color: #ef4444; color: white;">🗑️ Delete</button>
                 </div>
             </div>
         </div>
@@ -129,6 +130,32 @@
                     <span class="draft-intent" id="draftIntent"></span>
                     <span class="draft-confidence" id="draftConfidence"></span>
                 </div>
+                <div class="draft-knobs">
+                    <div class="knob-control">
+                        <label>Formality:</label>
+                        <select id="knobFormality" class="knob-select">
+                            <option value="casual">Casual</option>
+                            <option value="neutral" selected>Neutral</option>
+                            <option value="formal">Formal</option>
+                        </select>
+                    </div>
+                    <div class="knob-control">
+                        <label>Directness:</label>
+                        <select id="knobDirectness" class="knob-select">
+                            <option value="gentle">Gentle</option>
+                            <option value="default" selected>Default</option>
+                            <option value="direct">Direct</option>
+                        </select>
+                    </div>
+                    <div class="knob-control">
+                        <label>Length:</label>
+                        <select id="knobLength" class="knob-select">
+                            <option value="tight" selected>Tight</option>
+                            <option value="balanced">Balanced</option>
+                            <option value="comprehensive">Comprehensive</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="draft-preview">
                     <div class="form-group">
                         <label>Subject:</label>
@@ -143,6 +170,7 @@
                     <button class="btn btn-primary" id="sendDraftBtn">📤 Send</button>
                     <button class="btn btn-secondary" id="saveDraftBtn">💾 Save as Draft</button>
                     <button class="btn btn-secondary" id="regenerateBtn">🔄 Regenerate</button>
+                    <a id="viewInGmailBtn" href="#" target="_blank" class="btn btn-secondary" style="display: none;">📧 View in Gmail</a>
                 </div>
             </div>
         </div>
